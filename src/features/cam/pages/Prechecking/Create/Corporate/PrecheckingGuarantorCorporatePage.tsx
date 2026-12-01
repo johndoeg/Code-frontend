@@ -3,6 +3,7 @@ import api from '@/shared/api/axiosInstance';
 import OCRUploadSection from '@/features/cam/contexts/OCRUploadSection';
 import { MAX_FILE_LIMIT } from '@/shared/constants/DefaultValue';
 import { uid } from '@/shared/utils/helpers';
+import { alertFillField, showAlert, showConfirm } from '@/helpers/AlertDialog';
 
 interface DirectorData {
 	idCardNo: string; name: string; placeOfBirth: string; dateOfBirth: string;
@@ -579,11 +580,11 @@ const PrecheckingGuarantorCorporatePage: React.FC = () => {
 		const ext = "." + file.name.split(".").pop()!.toLowerCase();
 
 		if (!ALLOWED_EXTS.includes(ext)) {
-			alert("Format file tidak didukung.\nFormat yang diizinkan: PNG, JPG, PDF, TIFF, BMP, GIF, HEIC, XLSX, DOCX");
+			showAlert("Format file tidak didukung.\nFormat yang diizinkan: PNG, JPG, PDF, TIFF, BMP, GIF, HEIC, XLSX, DOCX", { variant: "warning" });
 			return;
 		}
 		if (ext !== ".pdf" && file.size > MAX_MB * 1024 * 1024) {
-			alert(`Ukuran file melebihi batas maksimal (${MAX_MB} MB).`);
+			showAlert(`Ukuran file melebihi batas maksimal (${MAX_MB} MB).`, { variant: "warning" });
 			return;
 		}
 
@@ -610,7 +611,7 @@ const PrecheckingGuarantorCorporatePage: React.FC = () => {
 			);
 
 			if (!res.data?.success) {
-				alert(res.data?.message ?? "Upload gagal. Silakan coba lagi.");
+				showAlert(res.data?.message ?? "Upload gagal. Silakan coba lagi.", { variant: "error" });
 				if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
 				return;
 			}
@@ -618,7 +619,7 @@ const PrecheckingGuarantorCorporatePage: React.FC = () => {
 			await _refreshDocs(localPreviewUrl, res.data.document_name);
 		} catch (e: any) {
 			if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
-			alert(e.response?.data?.message ?? "Upload gagal. Periksa koneksi dan coba lagi.");
+			showAlert(e.response?.data?.message ?? "Upload gagal. Periksa koneksi dan coba lagi.", { variant: "error" });
 		} finally {
 			setUploadingDocs((prev) => {
 				const next = new Set(prev);
@@ -665,7 +666,7 @@ const PrecheckingGuarantorCorporatePage: React.FC = () => {
 	};
 
 	const handleDeleteDoc = async (docId: number) => {
-		if (!window.confirm("Apakah Anda yakin ingin menghapus dokumen ini?")) return;
+		if (!(await showConfirm("Apakah Anda yakin ingin menghapus dokumen ini?"))) return;
 		setDeletingDocs((prev) => new Set(prev).add(docId));
 		try {
 			const doc = docs.find((d) => d.id === docId);
@@ -678,12 +679,12 @@ const PrecheckingGuarantorCorporatePage: React.FC = () => {
 				nik,
 			});
 			if (!res.data?.success) {
-				alert(res.data?.message ?? "Hapus dokumen gagal. Silakan coba lagi.");
+				showAlert(res.data?.message ?? "Hapus dokumen gagal. Silakan coba lagi.", { variant: "error" });
 				return;
 			}
 			await _refreshDocs();
 		} catch (e: any) {
-			alert(e.response?.data?.message ?? "Hapus dokumen gagal. Periksa koneksi dan coba lagi.");
+			showAlert(e.response?.data?.message ?? "Hapus dokumen gagal. Periksa koneksi dan coba lagi.", { variant: "error" });
 		} finally {
 			setDeletingDocs((prev) => {
 				const next = new Set(prev);
@@ -723,10 +724,10 @@ const PrecheckingGuarantorCorporatePage: React.FC = () => {
 			if (res.data?.success && res.data?.view_url) {
 				setPreview({ open: true, name: doc.name, previewUrl: res.data.view_url });
 			} else {
-				alert(res.data?.message ?? "Dokumen tidak dapat ditampilkan.");
+				showAlert(res.data?.message ?? "Dokumen tidak dapat ditampilkan.", { variant: "error" });
 			}
 		} catch (e: any) {
-			alert(e.response?.data?.message ?? "Gagal memuat pratinjau dokumen.");
+			showAlert(e.response?.data?.message ?? "Gagal memuat pratinjau dokumen.", { variant: "error" });
 		} finally {
 			setPreviewLoadingId(null);
 		}
@@ -734,7 +735,7 @@ const PrecheckingGuarantorCorporatePage: React.FC = () => {
 
 	const handleNpwpBlur = async () => {
 		if (corpNpwpNo.length < 15) {
-			alert("No NPWP kurang panjang, minimal 15 karakter!");
+			showAlert("No NPWP kurang panjang, minimal 15 karakter!", { variant: "warning" });
 			return;
 		}
 		
@@ -851,12 +852,15 @@ const PrecheckingGuarantorCorporatePage: React.FC = () => {
 			};
 
 			const res = await api.post('/CAM/Prechecking/submit-guarantor-corporate', payload);
-			if (res.data?.success) { alert("Corporate guarantor prechecking submitted successfully!"); window.history.back(); }
+			if (res.data?.success) {
+				await showAlert("Corporate guarantor prechecking submitted successfully!", { variant: "success" });
+				window.history.back();
+			}
 			else if (res.data?.errors) {
 				setErrors(res.data.errors);
-				alert("Please complete all required fields.");
-			} else alert(res.data?.message ?? "Submission failed");
-		} catch (err: any) { alert(err.response?.data?.message ?? "Submission failed"); }
+				alertFillField("Please complete all required fields.");
+			} else showAlert(res.data?.message ?? "Submission failed", { variant: "error" });
+		} catch (err: any) { showAlert(err.response?.data?.message ?? "Submission failed", { variant: "error" }); }
 		finally { setLoading(false); }
 	};
 
@@ -984,9 +988,9 @@ const PrecheckingGuarantorCorporatePage: React.FC = () => {
 												className="director-tab-close"
 												role="button"
 												aria-label={`Remove Pengurus ${directorLabel(entry, directors)}`}
-												onClick={(ev) => {
+												onClick={async (ev) => {
 													ev.stopPropagation();
-													if (window.confirm(`Hapus Pengurus ${directorLabel(entry, directors)}? Dokumen yang sudah diupload untuk pengurus ini juga akan dihapus.`)) {
+													if (await showConfirm(`Hapus Pengurus ${directorLabel(entry, directors)}? Dokumen yang sudah diupload untuk pengurus ini juga akan dihapus.`)) {
 														removeDirector(entry.uid);
 													}
 												}}
@@ -1082,8 +1086,8 @@ const PrecheckingGuarantorCorporatePage: React.FC = () => {
 													<button
 														type="button"
 														className="btn-remove"
-														onClick={() => {
-															if (window.confirm(`Hapus Pengurus WNA #${idx + 1}? Dokumen yang sudah diupload untuk pengurus ini juga akan dihapus.`)) {
+														onClick={async () => {
+															if (await showConfirm(`Hapus Pengurus WNA #${idx + 1}? Dokumen yang sudah diupload untuk pengurus ini juga akan dihapus.`)) {
 																removeWnaBoard(w.uid);
 															}
 														}}

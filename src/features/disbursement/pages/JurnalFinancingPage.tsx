@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import api from '@/shared/api/axiosInstance';
 import AsOfDatePicker from '@/shared/components/AsOfDatePickerComponent';
+import { alertFillField, showAlert } from '@/helpers/AlertDialog';
 
 const toISO = (d: Date): string => {
     const y = d.getFullYear();
@@ -20,12 +21,12 @@ const JurnalFinancingPage: React.FC = () => {
 
     const handleExportExcel = async () => {
         if (!dateFrom || !dateTo) {
-            alert('Please fill in both dates.');
+            alertFillField('Please fill in both dates.');
             return;
         }
 
         if (dateFrom > dateTo) {
-            alert('Date From cannot be later than Date To.');
+            showAlert('Date From cannot be later than Date To.', { variant: 'warning' });
             return;
         }
 

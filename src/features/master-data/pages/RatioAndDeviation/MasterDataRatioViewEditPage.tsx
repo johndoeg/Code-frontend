@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from "react";
 import api from '@/shared/api/axiosInstance';
 import { DEFAULT_PAGE_LIMIT } from '@/shared/constants/DefaultValue';
+import PrintPreview, { PRINT_TD, PRINT_TH } from '@/helpers/PrintPreview';
 
 interface ComboOption { value: string; desc_value: string; }
 
@@ -37,6 +38,23 @@ interface EditForm {
 	created_date: string;
 }
 
+interface PrintRow {
+	as_of: string;
+	remark_desc: string;
+	actual: string;
+	ojk: string;
+	created_by: string;
+	created_date: string;
+	update_by: string;
+	update_date: string;
+}
+
+interface PrintReport {
+	title: string;
+	tahun: string;
+	data: PrintRow[];
+}
+
 type FieldType = "select" | "number_x" | "number_pct";
 
 function getFieldConfig(ratio: string): { type: FieldType; suffix: string } {
@@ -56,7 +74,64 @@ const Spinner = ({ size = 6 }: { size?: number }) => (
 	</svg>
 );
 
-const ViewEditActualRatioPage: React.FC = () => {
+const PRINT_WIDTHS = ['5%', '11%', '11%', '14%', '14%', '13%', '9%', '13%', '10%'];
+
+function RatioPrintPreview({ report, onClose }: { report: PrintReport; onClose: () => void }) {
+	const th: React.CSSProperties = { ...PRINT_TH, fontSize: 12 };
+	const td: React.CSSProperties = { ...PRINT_TD, textAlign: 'center', fontSize: 12 };
+
+	return (
+		<PrintPreview label={report.title || 'Actual Ratio'} onClose={onClose}>
+			<div style={{ textAlign: 'center', fontSize: '14pt', fontWeight: 'bold' }}>{report.title}</div>
+			<div style={{ textAlign: 'center', fontSize: '12pt', marginBottom: 12 }}>Period {report.tahun}</div>
+
+			<table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+				<colgroup>
+					{PRINT_WIDTHS.map((w, i) => <col key={i} style={{ width: w }} />)}
+				</colgroup>
+				<thead>
+					<tr>
+						<th style={th} rowSpan={2}>No.</th>
+						<th style={th} rowSpan={2}>As of</th>
+						<th style={th} rowSpan={2}>Remark</th>
+						<th style={th} colSpan={2}>Amount / Category</th>
+						<th style={th} rowSpan={2}>Create By</th>
+						<th style={th} rowSpan={2}>Create Date</th>
+						<th style={th} rowSpan={2}>Update By</th>
+						<th style={th} rowSpan={2}>Update Date</th>
+					</tr>
+					<tr>
+						<th style={th}>Actual</th>
+						<th style={th}>Threshold Level (OJK)</th>
+					</tr>
+				</thead>
+				<tbody>
+					{report.data.length === 0 ? (
+						<tr>
+							<td colSpan={9} style={{ ...td, color: '#EE0000', fontWeight: 'bold' }}>Data Not Found</td>
+						</tr>
+					) : (
+						report.data.map((r, i) => (
+							<tr key={i}>
+								<td style={td}>{i + 1}</td>
+								<td style={td}>{r.as_of}</td>
+								<td style={td}>{r.remark_desc}</td>
+								<td style={td}>{r.actual}</td>
+								<td style={td}>{r.ojk}</td>
+								<td style={td}>{r.created_by}</td>
+								<td style={td}>{r.created_date}</td>
+								<td style={td}>{r.update_by}</td>
+								<td style={td}>{r.update_date}</td>
+							</tr>
+						))
+					)}
+				</tbody>
+			</table>
+		</PrintPreview>
+	);
+}
+
+const MasterDataRatioViewEditPage: React.FC = () => {
 
 	const [ratioOpts, setRatioOpts] = useState<ComboOption[]>([]);
 	const [remarkOpts, setRemarkOpts] = useState<ComboOption[]>([]);
@@ -80,6 +155,8 @@ const ViewEditActualRatioPage: React.FC = () => {
 	const [deleteId, setDeleteId] = useState<number | null>(null);
 	const [deleteLoading, setDeleteLoading] = useState(false);
 	const [printing, setPrinting] = useState(false);
+	const [printReport, setPrintReport] = useState<PrintReport | null>(null);
+	const closePrint = useCallback(() => setPrintReport(null), []);
 	const [exporting, setExporting] = useState(false);
 
 	const currentYear = new Date().getFullYear();
@@ -190,38 +267,13 @@ const ViewEditActualRatioPage: React.FC = () => {
 		setPrinting(true);
 		setListError(null);
 		try {
-			const res = await api.get("/MasterData/actual-ratio/print", {
+			const res = await api.get<PrintReport>("/MasterData/actual-ratio/print", {
 				params: { ratio: ratioFilter, tahun: tahunFilter },
-				responseType: "text",
-				transformResponse: [(d: string) => d],
 			});
-			const html = typeof res.data === "string" ? res.data : String(res.data ?? "");
-			if (!html.trim()) {
-				setListError("The print view came back empty.");
-				return;
-			}
-
-			const frame = document.createElement("iframe");
-			frame.setAttribute("aria-hidden", "true");
-			frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
-			document.body.appendChild(frame);
-			const doc = frame.contentWindow?.document;
-			if (!doc) {
-				frame.remove();
-				setListError("Failed to open the print view. Please try again.");
-				return;
-			}
-			doc.open();
-			doc.write(html);
-			doc.close();
-
-			const cleanup = () => frame.remove();
-			frame.contentWindow?.addEventListener("afterprint", cleanup, { once: true });
-			window.setTimeout(cleanup, 60000);
+			setPrintReport({ ...res.data, data: res.data?.data || [] });
 		} catch (err: any) {
-			setListError(err?.response?.status
-				? `Print failed (HTTP ${err.response.status}).`
-				: "Failed to open the print view. Please try again.");
+			setListError(err?.response?.data?.error
+				|| (err?.response?.status ? `Print failed (HTTP ${err.response.status}).` : "Failed to load print data. Please try again."));
 		} finally {
 			setPrinting(false);
 		}
@@ -239,7 +291,7 @@ const ViewEditActualRatioPage: React.FC = () => {
 				params: { ratio: ratioFilter, tahun: tahunFilter },
 				responseType: "blob",
 			});
-			const blob = new Blob([res.data], { type: "application/vnd.ms-excel" });
+			const blob = new Blob([res.data], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
 			if (blob.size === 0) {
 				setListError("The export came back empty.");
 				return;
@@ -247,7 +299,7 @@ const ViewEditActualRatioPage: React.FC = () => {
 			const url = URL.createObjectURL(blob);
 			const anchor = document.createElement("a");
 			anchor.href = url;
-			anchor.download = `Actual Ratio ${tahunFilter}.xls`;
+			anchor.download = `Actual Ratio ${tahunFilter}.xlsx`;
 			document.body.appendChild(anchor);
 			anchor.click();
 			anchor.remove();
@@ -369,7 +421,7 @@ const ViewEditActualRatioPage: React.FC = () => {
 									<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 										<path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
 									</svg>
-									{printing ? "Opening…" : "Print"}
+									{printing ? "Preparing…" : "Print"}
 								</button>
 								<button onClick={handleExport} disabled={exporting}
 									className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
@@ -574,6 +626,8 @@ const ViewEditActualRatioPage: React.FC = () => {
 				</div>
 			)}
 
+			{printReport && <RatioPrintPreview report={printReport} onClose={closePrint} />}
+
 			{deleteId !== null && (
 				<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
 					<div className="bg-[var(--app-card)] text-[var(--app-text)] rounded-2xl shadow-2xl w-full max-w-sm mx-4 p-6">
@@ -605,4 +659,4 @@ const ViewEditActualRatioPage: React.FC = () => {
 	);
 };
 
-export default ViewEditActualRatioPage;
+export default MasterDataRatioViewEditPage;

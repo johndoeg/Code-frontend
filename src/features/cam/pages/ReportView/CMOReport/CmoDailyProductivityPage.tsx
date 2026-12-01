@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '@/shared/api/axiosInstance';
+import { alertFillField, showAlert, showConfirm } from '@/helpers/AlertDialog';
 import AsOfDatePicker from '@/shared/components/AsOfDatePickerComponent';
 import Pagination from '@/helpers/Pagination';
 import { DEFAULT_PAGE_LIMIT } from '@/shared/constants/DefaultValue';
@@ -252,7 +253,7 @@ const CmoDailyProductivityPage: React.FC = () => {
 
 	const handleConfirm = async () => {
 		if (!formDate || !formCustName.trim() || !formStatus) {
-			alert('Lengkapi Data!');
+			alertFillField('Lengkapi Data!');
 			return;
 		}
 		const payload = {
@@ -263,21 +264,21 @@ const CmoDailyProductivityPage: React.FC = () => {
 		try {
 			if (modalMode === 'add') {
 				await api.post('/CAM/CMO/daily-productivity-detail/reject', payload);
-				alert('Data berhasil disimpan');
+				showAlert('Data berhasil disimpan', { variant: "success" });
 			} else if (editingIdReject) {
 				await api.put(`/CAM/CMO/daily-productivity-detail/reject/${editingIdReject}`, payload);
-				alert('Data berhasil update');
+				showAlert('Data berhasil update', { variant: "success" });
 			}
 			setModalOpen(false);
 			refreshAfterMutation();
 		} catch (err) {
 			console.error('Reject save error:', err);
-			alert('Data gagal disimpan');
+			showAlert('Data gagal disimpan', { variant: "error" });
 		}
 	};
 
 	const handleDelete = async (idReject: string) => {
-		if (!window.confirm('Are you sure to delete this record?!')) return;
+		if (!(await showConfirm('Are you sure to delete this record?!'))) return;
 		try {
 			await api.delete(`/CAM/CMO/daily-productivity-detail/reject/${idReject}`);
 			refreshAfterMutation();

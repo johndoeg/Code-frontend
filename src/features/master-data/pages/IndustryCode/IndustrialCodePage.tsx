@@ -83,15 +83,22 @@ interface TreeNodeProps {
 }
 
 function treeNodePropsAreEqual(prev: TreeNodeProps, next: TreeNodeProps): boolean {
-    return (
-        prev.node === next.node &&
-        prev.depth === next.depth &&
-        prev.query === next.query &&
-        prev.onToggle === next.onToggle &&
-        prev.onSelect === next.onSelect &&
-        prev.expandedNodes.has(prev.node.code) === next.expandedNodes.has(next.node.code) &&
-        (prev.selectedCode === prev.node.code) === (next.selectedCode === next.node.code)
-    );
+    if (
+        prev.node !== next.node ||
+        prev.depth !== next.depth ||
+        prev.query !== next.query ||
+        prev.onToggle !== next.onToggle ||
+        prev.onSelect !== next.onSelect
+    ) return false;
+    const code = next.node.code;
+    const wasOpen = prev.expandedNodes.has(code);
+    const isOpen = next.expandedNodes.has(code);
+    if (wasOpen !== isOpen) return false;
+    if ((prev.selectedCode === code) !== (next.selectedCode === code)) return false;
+    if (isOpen && next.node.children.length > 0) {
+        return prev.expandedNodes === next.expandedNodes && prev.selectedCode === next.selectedCode;
+    }
+    return true;
 }
 
 const TreeNode: React.FC<TreeNodeProps> = React.memo(({
@@ -257,42 +264,25 @@ const IndustrialCodePage: React.FC<IndustrialCodePageProps> = ({ onSelect }) => 
         <>
             <style>{`
                 .industry-tree {
-                    --accent:        #2563eb;
-                    --accent-light:  #dbeafe;
-                    --text-primary:  #ffffff;
-                    --text-secondary:#ffffff;
-                    --text-muted:    #ffffff;
-                    --bg:            #ffffff;
-                    --surface:       #f9fafb;
-                    --border:        #e5e7eb;
-                    --hover-bg:      #f3f4f6;
-                    --selected-bg:   #eff6ff;
-                    --indent-line:   #e5e7eb;
-                    --pill-bg:       #f3f4f6;
-                    --highlight:     #fef08a;
-                    --highlight-text:#713f12;
-                    --search-bg:     #f9fafb;
+                    --accent:        #3b82f6;
+                    --text-primary:  var(--app-text, #0f172a);
+                    --text-secondary:var(--app-text, #334155);
+                    --text-muted:    var(--app-muted, #64748b);
+                    --bg:            var(--app-card, #ffffff);
+                    --surface:       var(--app-surface, #f8fafc);
+                    --border:        var(--app-border, #e5e7eb);
+                    --hover-bg:      var(--app-surface-alt, #f1f5f9);
+                    --selected-bg:   color-mix(in srgb, var(--accent) 18%, transparent);
+                    --indent-line:   var(--app-border, #e5e7eb);
+                    --pill-bg:       var(--app-surface-alt, #f1f5f9);
+                    --highlight:     color-mix(in srgb, #facc15 45%, transparent);
+                    --highlight-text:var(--app-text, #0f172a);
+                    --search-bg:     var(--app-surface, #f8fafc);
+                    --error-bg:      color-mix(in srgb, #ef4444 10%, transparent);
+                    --error-border:  color-mix(in srgb, #ef4444 35%, transparent);
+                    --error-text:    #ef4444;
+                    color: var(--text-primary);
                     font-family: 'DM Sans', 'Geist', ui-sans-serif, system-ui, sans-serif;
-                }
-
-                @media (prefers-color-scheme: dark) {
-                    .industry-tree {
-                        --accent:        #60a5fa;
-                        --accent-light:  #1e3a5f;
-                        --text-primary:  #ffffff;
-                        --text-secondary:#ffffff;
-                        --text-muted:    #ffffff;
-                        --bg:            #111827;
-                        --surface:       #1f2937;
-                        --border:        #374151;
-                        --hover-bg:      #1f2937;
-                        --selected-bg:   #1e3a5f;
-                        --indent-line:   #374151;
-                        --pill-bg:       #374151;
-                        --highlight:     #713f12;
-                        --highlight-text:#fef08a;
-                        --search-bg:     #1f2937;
-                    }
                 }
 
                 .industry-tree * { box-sizing: border-box; }
@@ -449,14 +439,14 @@ const IndustrialCodePage: React.FC<IndustrialCodePageProps> = ({ onSelect }) => 
                         <div style={{
                             margin: '16px 10px',
                             padding: '14px 16px',
-                            background: '#fef2f2',
-                            border: '1px solid #fecaca',
+                            background: 'var(--error-bg)',
+                            border: '1px solid var(--error-border)',
                             borderRadius: '8px',
                         }}>
-                            <p style={{ margin: 0, fontSize: '12.5px', color: '#dc2626', fontWeight: 500 }}>
+                            <p style={{ margin: 0, fontSize: '12.5px', color: 'var(--error-text)', fontWeight: 600 }}>
                                 Unable to load data
                             </p>
-                            <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#ef4444' }}>
+                            <p style={{ margin: '4px 0 0', fontSize: '12px', color: 'var(--error-text)' }}>
                                 {error}
                             </p>
                             <button className="retry-btn" onClick={() => fetchTreeData()}>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from "react";
 import api from '@/shared/api/axiosInstance';
+import { showAlert, showConfirm } from '@/helpers/AlertDialog';
 import Pagination from '@/helpers/Pagination';
 import { DEFAULT_PAGE_LIMIT } from '@/shared/constants/DefaultValue';
 import CamViewTabs from '@/features/cam/pages/Onprocess/View/MainView/CamViewTabs';
@@ -46,46 +47,6 @@ const LINK_COLOR_MAP: Record<RowColor, string> = {
 	revise: "text-green-700 font-semibold hover:text-green-800",
 };
 
-interface ConfirmDialogProps {
-	open: boolean;
-	title: string;
-	message: string;
-	confirmLabel: string;
-	busy: boolean;
-	onOk: () => void;
-	onCancel: () => void;
-}
-
-const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
-	open, title, message, confirmLabel, busy, onOk, onCancel,
-}) => {
-	if (!open) return null;
-	return (
-		<div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-			<div className="bg-[var(--app-card)] text-[var(--app-text)] rounded-2xl shadow-2xl w-full max-w-sm p-6">
-				<h3 className="text-lg font-bold text-amber-600 mb-2">{title}</h3>
-				<p className="text-[var(--app-text)] mb-6 text-sm">{message}</p>
-				<div className="flex justify-end gap-3">
-					<button
-						onClick={onCancel}
-						disabled={busy}
-						className="px-4 py-2 border border-[var(--app-border)] rounded-lg text-[var(--app-text)] hover:bg-[var(--app-surface)] text-sm"
-					>
-						Cancel
-					</button>
-					<button
-						onClick={onOk}
-						disabled={busy}
-						className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-medium disabled:opacity-50"
-					>
-						{busy ? "Working…" : confirmLabel}
-					</button>
-				</div>
-			</div>
-		</div>
-	);
-};
-
 const CamApprovedPage: React.FC = () => {
 	const userCtx: UserCtx = {
 		accessLevel: (window as any).__ACCESS_LEVEL__ || "",
@@ -105,8 +66,7 @@ const CamApprovedPage: React.FC = () => {
 	const [searchVal, setSearchVal] = useState("");
 	const [appliedSearch, setAppliedSearch] = useState({ by: "", val: "" });
 
-	const [withdrawTarget, setWithdrawTarget] = useState<{ apless: string; appl_no: string } | null>(null);
-	const [withdrawing, setWithdrawing] = useState(false);
+	const [withdrawingNo, setWithdrawingNo] = useState<string | null>(null);
 
 	const [activeCam, setActiveCam] = useState<{ ctx: CamCtx; menu: number } | null>(null);
 
@@ -184,23 +144,24 @@ const CamApprovedPage: React.FC = () => {
 		});
 	};
 
-	const doWithdraw = async () => {
-		if (!withdrawTarget) return;
-		setWithdrawing(true);
+	const handleWithdraw = async (row: CamRow) => {
+		const ok = await showConfirm(`Withdraw CAM ${row.appl_no} from the current approver?`, {
+			title: "Withdraw CAM",
+			okText: "Confirm",
+		});
+		if (!ok) return;
+		setWithdrawingNo(row.appl_no);
 		try {
-			const res = await api.post('/CAM/inprogress/withdraw', withdrawTarget);
+			const res = await api.post('/CAM/inprogress/withdraw', { apless: row.apless, appl_no: row.appl_no });
 			if (res.data.success) {
-				setWithdrawTarget(null);
 				fetchRows();
 			} else {
-				alert(res.data.message || "Withdraw failed.");
-				setWithdrawTarget(null);
+				showAlert(res.data.message || "Withdraw failed.", { variant: "error" });
 			}
 		} catch {
-			alert("Withdraw failed. Please try again.");
-			setWithdrawTarget(null);
+			showAlert("Withdraw failed. Please try again.", { variant: "error" });
 		} finally {
-			setWithdrawing(false);
+			setWithdrawingNo(null);
 		}
 	};
 
@@ -316,10 +277,11 @@ const CamApprovedPage: React.FC = () => {
 												<div className="flex flex-wrap gap-1">
 													{row.can_withdraw && (
 														<button
-															onClick={() => setWithdrawTarget({ apless: row.apless, appl_no: row.appl_no })}
-															className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded text-xs font-medium"
+															onClick={() => handleWithdraw(row)}
+															disabled={withdrawingNo === row.appl_no}
+															className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded text-xs font-medium disabled:opacity-50 disabled:cursor-not-allowed"
 														>
-															Withdraw
+															{withdrawingNo === row.appl_no ? "Working…" : "Withdraw"}
 														</button>
 													)}
 													{row.can_revise && (
@@ -362,16 +324,6 @@ const CamApprovedPage: React.FC = () => {
 					</div>
 				</div>
 			</div>
-
-			<ConfirmDialog
-				open={!!withdrawTarget}
-				title="Withdraw CAM"
-				message={`Withdraw CAM ${withdrawTarget?.appl_no ?? ""} from the current approver?`}
-				confirmLabel="Confirm"
-				busy={withdrawing}
-				onOk={doWithdraw}
-				onCancel={() => setWithdrawTarget(null)}
-			/>
 
 			{activeCam && (
 				<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

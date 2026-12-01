@@ -2,6 +2,7 @@ import React, { useState, useCallback } from "react";
 import api from '@/shared/api/axiosInstance';
 import Pagination from '@/helpers/Pagination';
 import { DEFAULT_PAGE_LIMIT } from '@/shared/constants/DefaultValue';
+import { alertFillField, showAlert } from '@/helpers/AlertDialog';
 
 interface PaymentRecord {
 	LESSEE_NM: string;
@@ -515,7 +516,7 @@ const HistoryPaymentReportPage: React.FC = () => {
 
 	const handleSearch = () => {
 		if (!searchTerm.trim()) {
-			alert(`Please enter ${getSearchFieldLabel().toLowerCase()}`);
+			alertFillField(`Please enter ${getSearchFieldLabel().toLowerCase()}`);
 			return;
 		}
 		setAppliedSearchTerm(searchTerm);
@@ -564,7 +565,7 @@ const HistoryPaymentReportPage: React.FC = () => {
 
 	const handlePreview = async () => {
 		if (selectedRecords.size === 0) {
-			alert("Please select at least one record to preview");
+			alertFillField("Please select at least one record to preview");
 			return;
 		}
 
@@ -588,7 +589,7 @@ const HistoryPaymentReportPage: React.FC = () => {
 			setPreviewMode(true);
 			window.scrollTo({ top: 0, behavior: "smooth" });
 		} catch (err: any) {
-			alert(err.response?.data?.message ?? "Could not load preview. Please try again.");
+			showAlert(err.response?.data?.message ?? "Could not load preview. Please try again.", { variant: "error" });
 		} finally {
 			setPreviewLoading(false);
 		}

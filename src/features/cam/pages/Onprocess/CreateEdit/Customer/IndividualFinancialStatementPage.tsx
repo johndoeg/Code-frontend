@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState, forwardRef, useImperativeHandle } from "react";
 import { useQuery } from '@tanstack/react-query';
 import api from '@/shared/api/axiosInstance';
+import { showAlert, showConfirm } from '@/helpers/AlertDialog';
 import { toNumber } from '@/shared/utils/helpers';
 
 interface IncomeItem {
@@ -164,11 +165,11 @@ const IndividualFinancialStatementPage = forwardRef<CamTabHandle, IndividualFina
 		const period = periodMode === "new" ? newYear.trim() : selectedExisting;
 
 		if (!period || period.length !== 4 || !/^\d{4}$/.test(period)) {
-			alert("Period 1 not valid — must be a 4-digit year.");
+			showAlert("Period 1 not valid — must be a 4-digit year.", { variant: "warning" });
 			return;
 		}
 		if (Number(period) > new Date().getFullYear()) {
-			alert("Period 1 not valid — year cannot be in the future.");
+			showAlert("Period 1 not valid — year cannot be in the future.", { variant: "warning" });
 			return;
 		}
 
@@ -187,10 +188,10 @@ const IndividualFinancialStatementPage = forwardRef<CamTabHandle, IndividualFina
 			if (res.data.success) {
 				onSaved({ apless: res.data.apless ?? apless, applno: res.data.applno ?? applNo });
 			} else {
-				alert(res.data.message || "Data for this period already exists, or is otherwise invalid.");
+				showAlert(res.data.message || "Data for this period already exists, or is otherwise invalid.", { variant: "warning" });
 			}
 		} catch {
-			alert("Save failed. Please try again.");
+			showAlert("Save failed. Please try again.", { variant: "error" });
 		} finally {
 			setSaving(false);
 		}
@@ -202,10 +203,10 @@ const IndividualFinancialStatementPage = forwardRef<CamTabHandle, IndividualFina
 	const handleDelete = async () => {
 		const period = periodMode === "new" ? newYear.trim() : selectedExisting;
 		if (!period) {
-			alert("Choose the period first please.");
+			showAlert("Choose the period first please.", { variant: "warning" });
 			return;
 		}
-		if (!window.confirm(`Are you want to delete this period: ${period}`)) return;
+		if (!(await showConfirm(`Are you want to delete this period: ${period}`))) return;
 
 		setDeleting(true);
 		try {
@@ -213,7 +214,7 @@ const IndividualFinancialStatementPage = forwardRef<CamTabHandle, IndividualFina
 			setLoadedPeriod("");
 			await refetch();
 		} catch {
-			alert("Delete failed. Please try again.");
+			showAlert("Delete failed. Please try again.", { variant: "error" });
 		} finally {
 			setDeleting(false);
 		}

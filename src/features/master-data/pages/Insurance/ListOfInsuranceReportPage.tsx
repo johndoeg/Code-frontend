@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from "react";
 import api from '@/shared/api/axiosInstance';
 import Pagination from '@/helpers/Pagination';
 import { DEFAULT_PAGE_LIMIT } from '@/shared/constants/DefaultValue';
+import { alertFillField } from '@/helpers/AlertDialog';
 
 type ReportType = "premi" | "tpl" | "";
 
@@ -92,7 +93,7 @@ const ListOfInsuranceReportPage: React.FC = () => {
 
 	const handlePreview = useCallback(async () => {
 		if (!reportType) {
-			alert("Please select a report type (Premi or TPL).");
+			alertFillField("Please select a report type (Premi or TPL).");
 			return;
 		}
 

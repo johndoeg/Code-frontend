@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import api from '@/shared/api/axiosInstance';
+import { showAlert } from '@/helpers/AlertDialog';
 import AsOfDatePicker from '@/shared/components/AsOfDatePickerComponent';
 import Pagination from '@/helpers/Pagination';
 import { DEFAULT_PAGE_LIMIT } from '@/shared/constants/DefaultValue';
@@ -154,15 +155,15 @@ const InvoiceGPSPage: React.FC = () => {
 		try {
 			const res = await api.post('/GPS/invoice/upload', formData);
 			if (res.data.success) {
-				alert(res.data.message || 'File uploaded successfully!');
+				showAlert(res.data.message || 'File uploaded successfully!', { variant: "success" });
 				setUploadModalOpen(false);
 				clearFile();
 				fetchInvoiceSummaries();
 			} else {
-				alert(res.data.error || 'Upload failed. Please try again.');
+				showAlert(res.data.error || 'Upload failed. Please try again.', { variant: "error" });
 			}
 		} catch {
-			alert('Upload failed. Please try again.');
+			showAlert('Upload failed. Please try again.', { variant: "error" });
 		} finally {
 			setUploading(false);
 		}

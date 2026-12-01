@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback, forwardRef, useImperativeHandle } from "react";
 import { useQuery } from '@tanstack/react-query';
 import api from '@/shared/api/axiosInstance';
+import { showAlert } from '@/helpers/AlertDialog';
 import AsOfDatePickerComponent from '@/shared/components/AsOfDatePickerComponent';
 import { formatDMY, parseDMY, splitIndustryValue } from '@/shared/utils/helpers';
 
@@ -486,17 +487,17 @@ const CAMCustomerDetailPage = forwardRef<CamTabHandle, CAMCustomerDetailPageProp
 				editable: 1,
 			});
 			if (res.data.success) {
-				if (res.data.watchlistWarning) alert(res.data.watchlistWarning);
+				if (res.data.watchlistWarning) await showAlert(res.data.watchlistWarning, { variant: "warning" });
 				onSaved({ apless: res.data.apless, applno: res.data.applno });
 			} else if (res.data.blocked) {
-				alert(res.data.message);
+				showAlert(res.data.message, { variant: "warning" });
 			} else if (res.data.errors) {
 				setErrors(res.data.errors);
 			} else {
-				alert(res.data.message || "Failed");
+				showAlert(res.data.message || "Failed", { variant: "error" });
 			}
 		} catch {
-			alert("Save failed. Please try again.");
+			showAlert("Save failed. Please try again.", { variant: "error" });
 		} finally {
 			setSaving(false);
 		}

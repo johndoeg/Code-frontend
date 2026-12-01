@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '@/shared/api/axiosInstance';
+import { alertFillField, showAlert } from '@/helpers/AlertDialog';
 import AsOfDatePicker from '@/shared/components/AsOfDatePickerComponent';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -53,11 +54,11 @@ const TtotReportPage: React.FC = () => {
 
 	const runSearch = async (from: Date, to: Date) => {
 		if (!from || !to) {
-			alert('Please fill both dates.');
+			alertFillField('Please fill both dates.');
 			return;
 		}
 		if (from > to) {
-			alert('Date From cannot be later than Date To.');
+			showAlert('Date From cannot be later than Date To.', { variant: "warning" });
 			return;
 		}
 
@@ -88,7 +89,7 @@ const TtotReportPage: React.FC = () => {
 
 	const handlePrint = () => {
 		if (results.length === 0) {
-			alert('Please search first.');
+			showAlert('Please search first.', { variant: "warning" });
 			return;
 		}
 		window.print();

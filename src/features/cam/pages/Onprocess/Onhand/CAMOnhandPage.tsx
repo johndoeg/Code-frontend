@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import api from '@/shared/api/axiosInstance';
+import { showAlert, showConfirm } from '@/helpers/AlertDialog';
 import Pagination from '@/helpers/Pagination';
 import { DEFAULT_PAGE_LIMIT } from '@/shared/constants/DefaultValue';
 import CamViewTabs from '@/features/cam/pages/Onprocess/View/MainView/CamViewTabs';
@@ -75,42 +76,6 @@ const LINK_COLOR_MAP: Record<RowColor, string> = {
 	reject: "text-fuchsia-600 dark:text-fuchsia-400 font-semibold hover:text-fuchsia-700 dark:hover:text-fuchsia-300",
 };
 
-interface ConfirmDialogProps {
-	open: boolean;
-	title: string;
-	message: string;
-	onOk: () => void;
-	onCancel: () => void;
-}
-
-const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
-	open, title, message, onOk, onCancel,
-}) => {
-	if (!open) return null;
-	return (
-		<div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-			<div className="bg-[var(--app-card)] text-[var(--app-text)] rounded-2xl shadow-2xl w-full max-w-sm p-6">
-				<h3 className="text-lg font-bold text-red-600 dark:text-red-400 mb-2">{title}</h3>
-				<p className="text-[var(--app-text)] mb-6 text-sm">{message}</p>
-				<div className="flex justify-end gap-3">
-					<button
-						onClick={onCancel}
-						className="px-4 py-2 border border-[var(--app-border)] rounded-lg text-[var(--app-text)] hover:bg-[var(--app-surface)] text-sm"
-					>
-						Cancel
-					</button>
-					<button
-						onClick={onOk}
-						className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-medium"
-					>
-						Confirm
-					</button>
-				</div>
-			</div>
-		</div>
-	);
-};
-
 const NamaCmoCell: React.FC<{
 	namacmo: string;
 	rejectPerson: string;
@@ -158,10 +123,6 @@ const CamOnHandPage: React.FC = () => {
 	const [multipleMode, setMultipleMode] = useState(false);
 
 	const [checkedPickup, setCheckedPickup] = useState<Set<string>>(new Set());
-
-	const [confirmDelete, setConfirmDelete] = useState<{ open: boolean; apless: string; appl_no: string }>({ open: false, apless: "", appl_no: "" });
-	const [confirmSend, setConfirmSend] = useState(false);
-	const [confirmPickSave, setConfirmPickSave] = useState(false);
 
 	const [activeCam, setActiveCam] = useState<{ ctx: CamCtx; menu: number } | null>(null);
 
@@ -236,14 +197,11 @@ const CamOnHandPage: React.FC = () => {
 
 	const handleSend = async () => {
 		if (checkedAppl.size === 0) {
-			alert("Check it first please");
+			showAlert("Check it first please", { variant: "warning" });
 			return;
 		}
-		setConfirmSend(true);
-	};
-
-	const doSend = async () => {
-		setConfirmSend(false);
+		const ok = await showConfirm("Are you sure your selection is correct?", { title: "Confirm Send", okText: "Confirm" });
+		if (!ok) return;
 		const appl_nos = Array.from(checkedAppl);
 		try {
 			const res = await api.post('/CAM/onhand/send', {
@@ -253,10 +211,10 @@ const CamOnHandPage: React.FC = () => {
 			if (res.data.success) {
 				setSendCmo({ applNos: appl_nos, multiple: multipleMode });
 			} else {
-				alert(res.data.message);
+				showAlert(res.data.message, { variant: "warning" });
 			}
 		} catch (err: any) {
-			alert(err.response?.data?.message ?? "Send failed. Please try again.");
+			showAlert(err.response?.data?.message ?? "Send failed. Please try again.", { variant: "error" });
 		}
 	};
 
@@ -264,7 +222,7 @@ const CamOnHandPage: React.FC = () => {
 		try {
 			const res = await api.post('/CAM/onhand/validate', { appl_no });
 			if (res.data.blocked) {
-				alert(res.data.message);
+				showAlert(res.data.message, { variant: "warning" });
 				fetchRows();
 			} else {
 				setApprovalApplNo(appl_no);
@@ -274,20 +232,20 @@ const CamOnHandPage: React.FC = () => {
 		}
 	};
 
-	const doDelete = async () => {
-		const { apless, appl_no } = confirmDelete;
-		setConfirmDelete({ open: false, apless: "", appl_no: "" });
+	const handleDelete = async (row: CamRow) => {
+		const ok = await showConfirm("Are you sure you want to delete this data?", { title: "Delete CAM", okText: "Confirm" });
+		if (!ok) return;
 		try {
-			const res = await api.delete(`/CAM/onhand/${encodeURIComponent(appl_no)}`, {
-				params: { apless },
+			const res = await api.delete(`/CAM/onhand/${encodeURIComponent(row.appl_no)}`, {
+				params: { apless: row.apless },
 			});
 			if (res.data.success) {
 				fetchRows();
 			} else {
-				alert(res.data.message || "Delete failed. Please try again.");
+				showAlert(res.data.message || "Delete failed. Please try again.", { variant: "error" });
 			}
 		} catch {
-			alert("Delete failed. Please try again.");
+			showAlert("Delete failed. Please try again.", { variant: "error" });
 		}
 	};
 
@@ -300,25 +258,26 @@ const CamOnHandPage: React.FC = () => {
 		});
 	};
 
-	const doPickSave = async () => {
-		setConfirmPickSave(false);
+	const handlePickSave = async () => {
+		const ok = await showConfirm(`Save pick-up for ${checkedPickup.size} item(s)?`, { title: "Save Pick-up", okText: "Confirm" });
+		if (!ok) return;
 		try {
 			await api.post('/CAM/onhand/pick', {
 				appl_nos: Array.from(checkedPickup),
 			});
-			alert("Success");
+			showAlert("Success", { variant: "success" });
 			fetchRows();
 		} catch {
-			alert("Save failed.");
+			showAlert("Save failed.", { variant: "error" });
 		}
 	};
 
-	const handleEdit = (row: CamRow) => {
+	const handleEdit = async (row: CamRow) => {
 		if (row.appl_no.length > 11) {
-			alert("The Cam No is invalid.");
+			showAlert("The Cam No is invalid.", { variant: "warning" });
 			return;
 		}
-		if (!window.confirm("Are you sure to update data?")) return;
+		if (!(await showConfirm("Are you sure to update data?"))) return;
 		setEditTarget({ apless: row.apless, applNo: row.appl_no, indCor: row.ind_cor, c2c: row.c2c });
 	};
 
@@ -388,7 +347,7 @@ const CamOnHandPage: React.FC = () => {
 					className="px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-md text-sm font-medium">
 					Edit
 				</button>
-				<button onClick={() => setConfirmDelete({ open: true, apless: row.apless, appl_no: row.appl_no })}
+				<button onClick={() => handleDelete(row)}
 					className="px-4 py-2 bg-red-800 hover:bg-red-900 text-white rounded-md text-sm font-medium">
 					Delete
 				</button>
@@ -625,7 +584,7 @@ const CamOnHandPage: React.FC = () => {
 					{accessLevel === "CRH" && hasCrhPickRow.current && !loading && (
 						<div className="flex justify-end mt-4">
 							<button
-								onClick={() => setConfirmPickSave(true)}
+								onClick={handlePickSave}
 								disabled={checkedPickup.size === 0}
 								className="px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-orange-500 hover:bg-orange-600 text-white disabled:bg-[var(--app-surface-alt)] disabled:text-[var(--app-muted)] disabled:border disabled:border-[var(--app-border)] disabled:cursor-not-allowed disabled:hover:bg-[var(--app-surface-alt)]"
 							>
@@ -657,30 +616,6 @@ const CamOnHandPage: React.FC = () => {
 					</div>
 				</div>
 			</div>
-
-			<ConfirmDialog
-				open={confirmDelete.open}
-				title="Delete CAM"
-				message="Are you sure you want to delete this data?"
-				onOk={doDelete}
-				onCancel={() => setConfirmDelete({ open: false, apless: "", appl_no: "" })}
-			/>
-
-			<ConfirmDialog
-				open={confirmSend}
-				title="Confirm Send"
-				message="Are you sure your selection is correct?"
-				onOk={doSend}
-				onCancel={() => setConfirmSend(false)}
-			/>
-
-			<ConfirmDialog
-				open={confirmPickSave}
-				title="Save Pick-up"
-				message={`Save pick-up for ${checkedPickup.size} item(s)?`}
-				onOk={doPickSave}
-				onCancel={() => setConfirmPickSave(false)}
-			/>
 
 			{activeCam && (
 				<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

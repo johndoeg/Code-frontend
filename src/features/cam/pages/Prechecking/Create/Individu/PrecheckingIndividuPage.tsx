@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import api from '@/shared/api/axiosInstance';
+import { alertFillField, showAlert, showConfirm } from '@/helpers/AlertDialog';
 import OCRUploadSection, { type InitialOcrData } from '@/features/cam/contexts/OCRUploadSection';
 import { MAX_FILE_LIMIT } from '@/shared/constants/DefaultValue';
 import { useLocation, useNavigate } from "react-router-dom";
@@ -260,12 +261,12 @@ const PrecheckingIndividuPage: React.FC<PrecheckingIndividuPageProps> = ({ incom
 		const ext = "." + file.name.split(".").pop()!.toLowerCase();
 
 		if (!ALLOWED_EXTS.includes(ext)) {
-			alert("Format file tidak didukung.\nFormat yang diizinkan: PNG, JPG, PDF, TIFF, BMP, GIF, HEIC, XLSX, DOCX");
+			showAlert("Format file tidak didukung.\nFormat yang diizinkan: PNG, JPG, PDF, TIFF, BMP, GIF, HEIC, XLSX, DOCX", { variant: "warning" });
 			return;
 		}
 
 		if (ext !== ".pdf" && file.size > MAX_MB * 1024 * 1024) {
-			alert(`Ukuran file melebihi batas maksimal (${MAX_MB} MB).`);
+			showAlert(`Ukuran file melebihi batas maksimal (${MAX_MB} MB).`, { variant: "warning" });
 			return;
 		}
 
@@ -288,7 +289,7 @@ const PrecheckingIndividuPage: React.FC<PrecheckingIndividuPageProps> = ({ incom
 			const res = await api.post('/CAM/Prechecking/upload-document', fd);
 
 			if (!res.data?.success) {
-				alert(res.data?.message ?? "Upload gagal. Silakan coba lagi.");
+				showAlert(res.data?.message ?? "Upload gagal. Silakan coba lagi.", { variant: "error" });
 				if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
 				return;
 			}
@@ -296,7 +297,7 @@ const PrecheckingIndividuPage: React.FC<PrecheckingIndividuPageProps> = ({ incom
 			await _refreshDocs(localPreviewUrl, res.data.document_name);
 		} catch (e: any) {
 			if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
-			alert(e.response?.data?.message ?? "Upload gagal. Periksa koneksi dan coba lagi.");
+			showAlert(e.response?.data?.message ?? "Upload gagal. Periksa koneksi dan coba lagi.", { variant: "error" });
 		} finally {
 			setUploadingDocs((prev) => {
 				const next = new Set(prev);
@@ -426,7 +427,7 @@ const PrecheckingIndividuPage: React.FC<PrecheckingIndividuPageProps> = ({ incom
 	const handleDeleteDoc = async (docId: number) => {
 		const target = docs.find((d) => d.id === docId);
 		if (target?.readonly) return;
-		if (!window.confirm("Apakah Anda yakin ingin menghapus dokumen ini?")) return;
+		if (!(await showConfirm("Apakah Anda yakin ingin menghapus dokumen ini?"))) return;
 		setDeletingDocs((prev) => new Set(prev).add(docId));
 		try {
 			const doc = docs.find((d) => d.id === docId);
@@ -441,7 +442,7 @@ const PrecheckingIndividuPage: React.FC<PrecheckingIndividuPageProps> = ({ incom
 			});
 
 			if (!res.data?.success) {
-				alert(res.data?.message ?? "Hapus dokumen gagal. Silakan coba lagi.");
+				showAlert(res.data?.message ?? "Hapus dokumen gagal. Silakan coba lagi.", { variant: "error" });
 				return;
 			}
 
@@ -451,7 +452,7 @@ const PrecheckingIndividuPage: React.FC<PrecheckingIndividuPageProps> = ({ incom
 
 			await _refreshDocs();
 		} catch (e: any) {
-			alert(e.response?.data?.message ?? "Hapus dokumen gagal. Periksa koneksi dan coba lagi.");
+			showAlert(e.response?.data?.message ?? "Hapus dokumen gagal. Periksa koneksi dan coba lagi.", { variant: "error" });
 		} finally {
 			setDeletingDocs((prev) => {
 				const next = new Set(prev);
@@ -481,10 +482,10 @@ const PrecheckingIndividuPage: React.FC<PrecheckingIndividuPageProps> = ({ incom
 			if (res.data?.success && res.data?.view_url) {
 				setPreview({ open: true, name: doc.name, previewUrl: res.data.view_url });
 			} else {
-				alert(res.data?.message ?? "Dokumen tidak dapat ditampilkan.");
+				showAlert(res.data?.message ?? "Dokumen tidak dapat ditampilkan.", { variant: "error" });
 			}
 		} catch (e: any) {
-			alert(e.response?.data?.message ?? "Gagal memuat pratinjau dokumen.");
+			showAlert(e.response?.data?.message ?? "Gagal memuat pratinjau dokumen.", { variant: "error" });
 		} finally {
 			setPreviewLoadingId(null);
 		}
@@ -601,10 +602,11 @@ const PrecheckingIndividuPage: React.FC<PrecheckingIndividuPageProps> = ({ incom
 		setErrors(e);
 		if (Object.keys(e).length) {
 			const summary = Object.values(e).filter(Boolean);
-			alert(
+			alertFillField(
 				summary.length > 1
 					? `Please complete all required fields:\n\n• ${summary.join("\n• ")}`
 					: summary[0] ?? "Please complete all required fields.",
+				{ align: summary.length > 1 ? "left" : "center" },
 			);
 			return;
 		}
@@ -739,17 +741,18 @@ const PrecheckingIndividuPage: React.FC<PrecheckingIndividuPageProps> = ({ incom
 				const debugBlock = carryDebug.length
 					? `\n\n--- carry_debug ---\n${carryDebug.join("\n")}`
 					: "\n\n--- carry_debug: (field absent — backend not deployed/restarted) ---";
-				alert(
+				await showAlert(
 					warnings.length
 						? `Prechecking submitted.\n${warnings.join("\n")}\nSilakan upload ulang file tersebut.${debugBlock}`
 						: "Prechecking submitted successfully!",
+					{ variant: warnings.length ? "warning" : "success", align: warnings.length ? "left" : "center" },
 				);
 				onBack?.();
 				navigate('/cam-request-onhand');
 			} else {
-				alert(res.data?.message ?? "Submission failed");
+				showAlert(res.data?.message ?? "Submission failed", { variant: "error" });
 			}
-		} catch (err: any) { alert(err.response?.data?.message ?? "Submission failed"); }
+		} catch (err: any) { showAlert(err.response?.data?.message ?? "Submission failed", { variant: "error" }); }
 		finally { setLoading(false); }
 	};
 

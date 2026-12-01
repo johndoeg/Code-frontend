@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '@/shared/api/axiosInstance';
+import { alertFillField, showAlert, showConfirm } from '@/helpers/AlertDialog';
 import OCRUploadSection, { type InitialOcrData } from '@/features/cam/contexts/OCRUploadSection';
 import { MAX_FILE_LIMIT } from '@/shared/constants/DefaultValue';
 import { extractErrorMessage } from '@/features/cam/utils/prechecking/errorMessage';
@@ -427,11 +428,11 @@ const EditPrecheckingGuarantorIndividuPage: React.FC = () => {
 		const ext = '.' + (file.name.split('.').pop() || '').toLowerCase();
 
 		if (!ALLOWED_EXTS.includes(ext)) {
-			alert('Format file tidak didukung.\nFormat yang diizinkan: PNG, JPG, PDF, TIFF, BMP, GIF, HEIC, XLSX, DOCX');
+			showAlert('Format file tidak didukung.\nFormat yang diizinkan: PNG, JPG, PDF, TIFF, BMP, GIF, HEIC, XLSX, DOCX', { variant: "warning" });
 			return;
 		}
 		if (ext !== '.pdf' && file.size > MAX_FILE_LIMIT * 1024 * 1024) {
-			alert(`Ukuran file melebihi batas maksimal (${MAX_FILE_LIMIT} MB).`);
+			showAlert(`Ukuran file melebihi batas maksimal (${MAX_FILE_LIMIT} MB).`, { variant: "warning" });
 			return;
 		}
 
@@ -450,14 +451,14 @@ const EditPrecheckingGuarantorIndividuPage: React.FC = () => {
 
 			const res = await api.post(`${DOC_API}/upload-document-guarantor`, fd);
 			if (!res.data?.success) {
-				alert(res.data?.message ?? 'Upload gagal. Silakan coba lagi.');
+				showAlert(res.data?.message ?? 'Upload gagal. Silakan coba lagi.', { variant: "error" });
 				if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
 				return;
 			}
 			await refreshDocs(localPreviewUrl, res.data.document_name);
 		} catch (e) {
 			if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
-			alert(extractErrorMessage(e, 'Upload gagal. Periksa koneksi dan coba lagi.'));
+			showAlert(extractErrorMessage(e, 'Upload gagal. Periksa koneksi dan coba lagi.'), { variant: "error" });
 		} finally {
 			setUploadingDocs((prev) => {
 				const next = new Set(prev);
@@ -488,7 +489,7 @@ const EditPrecheckingGuarantorIndividuPage: React.FC = () => {
 	const handleDeleteDoc = async (docId: number) => {
 		const doc = docs.find((d) => d.id === docId);
 		if (!doc || doc.readonly) return;
-		if (!window.confirm('Apakah Anda yakin ingin menghapus dokumen ini?')) return;
+		if (!(await showConfirm('Apakah Anda yakin ingin menghapus dokumen ini?'))) return;
 		setDeletingDocs((prev) => new Set(prev).add(docId));
 		try {
 			if (doc.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(doc.previewUrl);
@@ -498,13 +499,13 @@ const EditPrecheckingGuarantorIndividuPage: React.FC = () => {
 				nik: '',
 			});
 			if (!res.data?.success) {
-				alert(res.data?.message ?? 'Hapus dokumen gagal. Silakan coba lagi.');
+				showAlert(res.data?.message ?? 'Hapus dokumen gagal. Silakan coba lagi.', { variant: "error" });
 				return;
 			}
 			clearDataForDocType(doc.type);
 			await refreshDocs();
 		} catch (e) {
-			alert(extractErrorMessage(e, 'Hapus dokumen gagal. Periksa koneksi dan coba lagi.'));
+			showAlert(extractErrorMessage(e, 'Hapus dokumen gagal. Periksa koneksi dan coba lagi.'), { variant: "error" });
 		} finally {
 			setDeletingDocs((prev) => {
 				const next = new Set(prev);
@@ -526,10 +527,10 @@ const EditPrecheckingGuarantorIndividuPage: React.FC = () => {
 			if (res.data?.success && res.data?.view_url) {
 				setPreview({ open: true, name: doc.name, previewUrl: res.data.view_url });
 			} else {
-				alert(res.data?.message ?? 'Dokumen tidak dapat ditampilkan.');
+				showAlert(res.data?.message ?? 'Dokumen tidak dapat ditampilkan.', { variant: "error" });
 			}
 		} catch (e) {
-			alert(extractErrorMessage(e, 'Gagal memuat pratinjau dokumen.'));
+			showAlert(extractErrorMessage(e, 'Gagal memuat pratinjau dokumen.'), { variant: "error" });
 		} finally {
 			setPreviewLoadingId(null);
 		}
@@ -683,14 +684,14 @@ const EditPrecheckingGuarantorIndividuPage: React.FC = () => {
 		const e = validate();
 		setErrors(e);
 		if (Object.keys(e).length) {
-			alert(Object.values(e).join('\n'));
+			alertFillField(Object.values(e).join('\n'), { align: Object.keys(e).length > 1 ? "left" : "center" });
 			return;
 		}
 
 		const formUnchanged = buildComparable(snapshot()) === baseline;
 		const docsChanged = docsSignature(docs) !== docsBaseline;
 		if (formUnchanged && !docsChanged) {
-			alert('No data changes.');
+			showAlert('No data changes.', { variant: "info" });
 			return;
 		}
 
@@ -699,24 +700,24 @@ const EditPrecheckingGuarantorIndividuPage: React.FC = () => {
 			const res = (await api.post(`${EDIT_API}/submit`, buildPayload())).data as EditPrSubmitResult;
 			if (res.success && res.no_changes) {
 				if (docsChanged) {
-					alert('Data updated successfully.');
+					await showAlert('Data updated successfully.', { variant: "success" });
 					navigate(CANCEL_PATH);
 					return;
 				}
-				alert('No data changes.');
+				showAlert('No data changes.', { variant: "info" });
 				return;
 			}
 			if (res.success) {
-				alert('Data updated successfully.');
+				await showAlert('Data updated successfully.', { variant: "success" });
 				navigate(CANCEL_PATH);
 				return;
 			}
 			setErrors(res.errors || {});
-			alert(res.message || 'Please fix the highlighted fields.');
+			showAlert(res.message || 'Please fix the highlighted fields.', { variant: "warning" });
 		} catch (err) {
 			const serverErrors = (err as { response?: { data?: { errors?: Record<string, string> } } })?.response?.data?.errors;
 			if (serverErrors) setErrors(serverErrors);
-			alert(extractErrorMessage(err, 'Failed to save. Please try again.'));
+			showAlert(extractErrorMessage(err, 'Failed to save. Please try again.'), { variant: "error" });
 		} finally {
 			setSaving(false);
 		}
@@ -724,9 +725,9 @@ const EditPrecheckingGuarantorIndividuPage: React.FC = () => {
 
 	const handleCancel = () => navigate(CANCEL_PATH);
 
-	const handleResetSpouse = () => {
+	const handleResetSpouse = async () => {
 		if (!data) return;
-		if (!window.confirm('Batalkan perubahan data pasangan dan kembalikan ke data awal?')) return;
+		if (!(await showConfirm('Batalkan perubahan data pasangan dan kembalikan ke data awal?'))) return;
 		applySpouseSeed(spouseSeedFrom(data.spouse));
 		setErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => !k.startsWith('spouse.'))));
 	};

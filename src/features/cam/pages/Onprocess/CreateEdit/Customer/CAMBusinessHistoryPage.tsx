@@ -1,6 +1,7 @@
 import React, { useCallback, useState, forwardRef, useImperativeHandle } from "react";
 import { useQuery } from '@tanstack/react-query';
 import api from '@/shared/api/axiosInstance';
+import { alertFillField, showAlert, showConfirm } from '@/helpers/AlertDialog';
 
 interface Option {
 	value: string;
@@ -161,7 +162,7 @@ const CAMBusinessHistoryPage = forwardRef<CamTabHandle, CAMBusinessHistoryPagePr
 		if (!form.areaCd) errs.push("Area must not be empty.");
 		if (!form.postcode.trim()) errs.push("Post Code must not be empty.");
 		if (errs.length > 0) {
-			alert(errs.join("\n"));
+			alertFillField(errs.join("\n"), { align: errs.length > 1 ? "left" : "center" });
 			return;
 		}
 
@@ -188,24 +189,24 @@ const CAMBusinessHistoryPage = forwardRef<CamTabHandle, CAMBusinessHistoryPagePr
 				resetForm();
 				await refetch();
 			} else {
-				alert(res.data.message || "Save failed.");
+				showAlert(res.data.message || "Save failed.", { variant: "error" });
 			}
 		} catch {
-			alert("Save failed. Please try again.");
+			showAlert("Save failed. Please try again.", { variant: "error" });
 		} finally {
 			setSavingRow(false);
 		}
 	};
 
 	const handleDeleteRow = async (id: number) => {
-		if (!window.confirm("Are you sure you want to delete this entry?")) return;
+		if (!(await showConfirm("Are you sure you want to delete this entry?"))) return;
 		setDeletingId(id);
 		try {
 			await api.delete("/CAM/EditIndex/business-history", { params: { apless, id } });
 			if (editingId === id) resetForm();
 			await refetch();
 		} catch {
-			alert("Delete failed. Please try again.");
+			showAlert("Delete failed. Please try again.", { variant: "error" });
 		} finally {
 			setDeletingId(null);
 		}
@@ -213,7 +214,7 @@ const CAMBusinessHistoryPage = forwardRef<CamTabHandle, CAMBusinessHistoryPagePr
 
 	const handleNext = useCallback(() => {
 		if (!data || data.rows.length === 0) {
-			alert("Please fill in Business/ Job History.");
+			alertFillField("Please fill in Business/ Job History.");
 			return;
 		}
 		onSaved({ apless, applno: applNo });

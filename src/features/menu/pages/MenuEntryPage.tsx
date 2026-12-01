@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from 'react-router-dom';
-import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import api from '@/shared/api/axiosInstance';
 import Pagination from '@/helpers/Pagination';
 import { DEFAULT_PAGE_LIMIT } from '@/shared/constants/DefaultValue';
@@ -20,8 +20,31 @@ interface ParentOption {
 
 const optionStyle: React.CSSProperties = { backgroundColor: '#ffffff', color: '#0f172a' };
 
+const MENU_QUERY_KEY = 'sysadmin-menu';
+const RETURN_KEY = 'menu-entry-return';
+const LOCATE_LIMIT = 100000;
+const HIGHLIGHT_MS = 4000;
+
+const readReturnState = (): { page: number; menu_id: string } | null => {
+	try {
+		const raw = sessionStorage.getItem(RETURN_KEY);
+		if (!raw) return null;
+		const parsed = JSON.parse(raw);
+		return { page: Math.max(1, Number(parsed?.page) || 1), menu_id: String(parsed?.menu_id ?? '') };
+	} catch {
+		return null;
+	}
+};
+
+const normParent = (v: string | null | undefined) => {
+	const t = String(v ?? '').trim();
+	return t === '' ? '0' : t;
+};
+
 const MenuEntryPage: React.FC = () => {
-	const [page, setPage] = useState(1);
+	const [returnState] = useState(readReturnState);
+	const [page, setPage] = useState(returnState?.page ?? 1);
+	const [highlightId, setHighlightId] = useState<string | null>(returnState?.menu_id || null);
 	const limit = DEFAULT_PAGE_LIMIT;
 
 	const [formParent, setFormParent] = useState("");
@@ -31,6 +54,7 @@ const MenuEntryPage: React.FC = () => {
 	const [formMessage, setFormMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
 	const navigate = useNavigate();
+	const queryClient = useQueryClient();
 
 	const {
 		data: menusData,
@@ -38,12 +62,14 @@ const MenuEntryPage: React.FC = () => {
 		isError,
 		refetch: refetchMenus,
 	} = useQuery({
-		queryKey: ['sysadmin-menu', page],
+		queryKey: [MENU_QUERY_KEY, 'list', page],
 		queryFn: async () => {
 			const res = await api.get('/SystemAdmin/menu', { params: { page, limit } });
 			return res.data as { data: MenuItem[]; total: number; akses: string };
 		},
 		placeholderData: keepPreviousData,
+		staleTime: 0,
+		refetchOnMount: 'always',
 	});
 
 	const menus = menusData?.data ?? [];
@@ -52,32 +78,76 @@ const MenuEntryPage: React.FC = () => {
 	const error = isError ? "Failed to load menu data. Please try again." : null;
 	const canEdit = String(akses).trim().toUpperCase() === "ADMIN";
 
-	const { data: parentOptionsData, refetch: refetchParentOptions } = useQuery({
-		queryKey: ['sysadmin-menu-parent-options'],
+	const { data: parentOptionsData } = useQuery({
+		queryKey: [MENU_QUERY_KEY, 'parent-options'],
 		queryFn: async () => {
 			const res = await api.get('/SystemAdmin/menu/parent-options');
 			return res.data.data as ParentOption[];
 		},
 		enabled: canEdit,
+		staleTime: 0,
+		refetchOnMount: 'always',
 	});
 	const parentOptions = parentOptionsData ?? [];
+
+	const refreshMenuData = () => queryClient.invalidateQueries({ queryKey: [MENU_QUERY_KEY] });
+
+	useEffect(() => {
+		try { sessionStorage.removeItem(RETURN_KEY); } catch { }
+	}, []);
+
+	useEffect(() => {
+		if (!highlightId) return;
+		const t = window.setTimeout(() => setHighlightId(null), HIGHLIGHT_MS);
+		return () => window.clearTimeout(t);
+	}, [highlightId]);
+
+	useEffect(() => {
+		if (!menusData || loading) return;
+		const lastPage = Math.max(1, Math.ceil(total / limit));
+		if (page > lastPage) setPage(lastPage);
+	}, [menusData, loading, total, limit, page]);
+
+	const locatePage = async (match: (m: MenuItem) => boolean): Promise<{ page: number; id: string } | null> => {
+		try {
+			const res = await api.get('/SystemAdmin/menu', { params: { page: 1, limit: LOCATE_LIMIT } });
+			const all: MenuItem[] = res.data?.data ?? [];
+			for (let i = all.length - 1; i >= 0; i--) {
+				if (match(all[i])) return { page: Math.floor(i / limit) + 1, id: all[i].menu_id };
+			}
+		} catch { }
+		return null;
+	};
+
+	const openEdit = (menu_id: string) => {
+		try { sessionStorage.setItem(RETURN_KEY, JSON.stringify({ page, menu_id })); } catch { }
+		navigate(`/menu-edit?menu_id=${encodeURIComponent(menu_id)}`);
+	};
 
 	const handleSave = async () => {
 		setFormLoading(true);
 		setFormMessage(null);
+		const savedParent = normParent(formParent);
+		const savedDesc = formDesc.trim();
 		try {
-			await api.post('/SystemAdmin/menu', {
+			const res = await api.post('/SystemAdmin/menu', {
 				menu_parent: formParent,
 				menu_desc: formDesc,
 				url: formUrl,
 			});
+			const newId = String(res.data?.menu_id ?? res.data?.data?.menu_id ?? '');
 			setFormMessage({ type: "success", text: "Successful" });
 			setFormParent("");
 			setFormDesc("");
 			setFormUrl("");
-
-			refetchMenus();
-			refetchParentOptions();
+			const found = await locatePage((m) => newId
+				? m.menu_id === newId
+				: (m.menu_desc ?? '').trim() === savedDesc && normParent(m.menu_parent) === savedParent);
+			await refreshMenuData();
+			if (found) {
+				setHighlightId(found.id);
+				setPage(found.page);
+			}
 		} catch (err: any) {
 			const msgs = err.response?.data?.message;
 			setFormMessage({
@@ -93,8 +163,7 @@ const MenuEntryPage: React.FC = () => {
 		if (!window.confirm(`Delete menu "${menu_desc}" (${menu_id})?\nAll child menus will also be deleted.`)) return;
 		try {
 			await api.delete(`/SystemAdmin/menu/${encodeURIComponent(menu_id)}`);
-			refetchMenus();
-			refetchParentOptions();
+			await refreshMenuData();
 		} catch {
 			alert("Delete failed.");
 		}
@@ -233,7 +302,10 @@ const MenuEntryPage: React.FC = () => {
 										{menus.map((row, idx) => (
 											<tr
 												key={row.menu_id}
-												className={`hover:bg-[var(--app-surface)] transition-colors ${idx % 2 === 0 ? "bg-[var(--app-card)]" : "bg-[var(--app-surface)]"}`}
+												ref={row.menu_id === highlightId ? (el) => el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }) : undefined}
+												className={`transition-colors ${row.menu_id === highlightId
+													? "bg-amber-500/15 ring-2 ring-inset ring-amber-400"
+													: `hover:bg-[var(--app-surface)] ${idx % 2 === 0 ? "bg-[var(--app-card)]" : "bg-[var(--app-surface)]"}`}`}
 											>
 												<td className="py-4 px-6 text-sm font-mono font-medium text-[var(--app-text)]">
 													<span style={{ paddingLeft: `${(row.menu_id.split('.').length - 1) * 16}px` }}>
@@ -247,7 +319,7 @@ const MenuEntryPage: React.FC = () => {
 													<td className="py-4 px-6 text-center">
 														<div className="flex justify-center gap-2">
 															<button
-																onClick={() => navigate(`/menu-edit?menu_id=${encodeURIComponent(row.menu_id)}`)}
+																onClick={() => openEdit(row.menu_id)}
 																className="bg-yellow-400 hover:bg-yellow-500 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition-colors"
 															>
 																Edit

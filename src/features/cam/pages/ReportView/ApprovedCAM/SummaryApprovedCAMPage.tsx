@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import api from '@/shared/api/axiosInstance';
+import { alertFillField, showAlert } from '@/helpers/AlertDialog';
 import AsOfDatePicker from '@/shared/components/AsOfDatePickerComponent';
 import ReportPrintModal, { PRINT_CELL, PRINT_HEAD } from '@/features/cam/components/ReportPrintModal';
 import { ddmmyyyy, fmt, toISO } from '@/shared/utils/helpers';
@@ -86,7 +87,7 @@ const SummaryApprovedCamPage: React.FC = () => {
 
 	const handlePreview = async () => {
 		if (!startDate || !endDate || !branchCd) {
-			alert('Please fill in all required fields');
+			alertFillField('Please fill in all required fields');
 			return;
 		}
 		setLoading(true);
@@ -107,7 +108,7 @@ const SummaryApprovedCamPage: React.FC = () => {
 
 	const handlePrint = async () => {
 		if (!startDate || !endDate || !branchCd) {
-			alert('Please fill in all required fields');
+			alertFillField('Please fill in all required fields');
 			return;
 		}
 		setPrinting(true);
@@ -135,7 +136,7 @@ const SummaryApprovedCamPage: React.FC = () => {
 
 	const handleExport = async () => {
 		if (!startDate || !endDate || !branchCd) {
-			alert('Please fill in all required fields');
+			alertFillField('Please fill in all required fields');
 			return;
 		}
 		setExporting(true);
@@ -157,7 +158,7 @@ const SummaryApprovedCamPage: React.FC = () => {
 			window.URL.revokeObjectURL(url);
 		} catch (err) {
 			console.error('Export error:', err);
-			alert('Failed to export. Please try again.');
+			showAlert('Failed to export. Please try again.', { variant: "error" });
 		} finally {
 			setExporting(false);
 		}

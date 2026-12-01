@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from "react";
 import api from '@/shared/api/axiosInstance';
+import { showAlert } from '@/helpers/AlertDialog';
 import { buildCamMenu } from "./CAMEditTabs";
 import type { CamMenuCtx, CamMenuItem } from "./CAMEditTabs";
 
@@ -219,9 +220,9 @@ const CamEditPage: React.FC<CamEditPageProps> = ({
 			});
 			if (res.data.success) {
 				if (res.data.financeTypeReset) {
-					alert("You changed the Financing Type — BPKB and financing details have been cleared, please re-fill them.");
+					await showAlert("You changed the Financing Type — BPKB and financing details have been cleared, please re-fill them.", { variant: "warning" });
 				} else if (res.data.purposeReset) {
-					alert("You changed the Purpose of Finance — BPKB and financing details have been cleared, please re-fill them.");
+					await showAlert("You changed the Purpose of Finance — BPKB and financing details have been cleared, please re-fill them.", { variant: "warning" });
 				}
 
 				const ctx: CamMenuCtx = {
@@ -234,10 +235,10 @@ const CamEditPage: React.FC<CamEditPageProps> = ({
 			} else if (res.data.errors) {
 				setErrors(res.data.errors);
 			} else {
-				alert(res.data.message || "Save failed. Please try again.");
+				showAlert(res.data.message || "Save failed. Please try again.", { variant: "error" });
 			}
 		} catch {
-			alert("Save failed. Please try again.");
+			showAlert("Save failed. Please try again.", { variant: "error" });
 		} finally {
 			setSubmitting(false);
 			setDpConfirm(null);

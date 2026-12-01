@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import api from '@/shared/api/axiosInstance';
+import { showAlert, showConfirm } from '@/helpers/AlertDialog';
 import Pagination from '@/helpers/Pagination';
 import { DEFAULT_PAGE_LIMIT } from '@/shared/constants/DefaultValue';
 
@@ -88,29 +89,29 @@ const PreCheckingOnHandPage: React.FC = () => {
 	};
 
 	const handleDelete = async (apless: string, precheckingId: string) => {
-		if (!window.confirm("Delete Prechecking\n\nAre you sure to delete data?")) return;
+		if (!(await showConfirm("Are you sure to delete data?", { title: "Delete Prechecking" }))) return;
 		try {
 			const res = await api.post('/Prechecking/Onhand/delete', {
 				apless,
 				prechecking_id: precheckingId,
 			});
 			if (res.data?.success) {
-				alert("Delete success..");
+				showAlert("Delete success..", { variant: "success" });
 				fetchOnhand();
 			} else {
-				alert(res.data?.message ?? "Failed to delete prechecking data");
+				showAlert(res.data?.message ?? "Failed to delete prechecking data", { variant: "error" });
 			}
 		} catch (err: any) {
-			alert(err.response?.data?.message ?? "Failed to delete prechecking data");
+			showAlert(err.response?.data?.message ?? "Failed to delete prechecking data", { variant: "error" });
 		}
 	};
 
-	const handleEdit = (apless: string, precheckingId: string, lesseeType: string) => {
+	const handleEdit = async (apless: string, precheckingId: string, lesseeType: string) => {
 		if (precheckingId.length > 12) {
-			alert("The CAM No is invalid.");
+			showAlert("The CAM No is invalid.", { variant: "warning" });
 			return;
 		}
-		if (!window.confirm("Are you sure to update data?")) return;
+		if (!(await showConfirm("Are you sure to update data?"))) return;
 		if (lesseeType === 'PR') {
 			navigate(`/cam-request-edit-pr?apless=${encodeURIComponent(apless)}&prechecking_id=${encodeURIComponent(precheckingId)}`);
 		} else if (lesseeType === 'PT') {

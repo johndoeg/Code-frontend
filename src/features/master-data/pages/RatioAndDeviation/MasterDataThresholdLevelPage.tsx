@@ -16,12 +16,14 @@ interface ThresholdRow {
 	imp_date: string;
 	remark: string;
 	remark_desc: string;
+	threshold_display: string;
 	threshold1: string;
 	threshold2: string;
-	create_by: string;
-	create_dt: string;
+	created_by: string;
+	created_date: string;
 	update_by: string;
-	update_dt: string;
+	update_date: string;
+	can_edit: boolean;
 }
 
 interface FormState {
@@ -388,18 +390,17 @@ const MasterDataThresholdLevelPage: React.FC = () => {
 									</tr>
 								) : (
 									rows.map((row, idx) => {
-										const thres = row.threshold2
-											? `${row.threshold1} s/d ${row.threshold2}`
-											: row.threshold1;
+										const thres = row.threshold_display
+											|| (row.threshold2 ? `${row.threshold1} s/d ${row.threshold2}` : row.threshold1);
 										return (
 											<tr key={row.id} className={`hover:bg-[var(--app-surface)] transition-colors ${idx % 2 === 0 ? "bg-[var(--app-card)]" : "bg-[var(--app-surface)]/50"}`}>
 												<td className="py-2.5 px-4 border border-[var(--app-border)] text-center">{row.imp_date}</td>
 												<td className="py-2.5 px-4 border border-[var(--app-border)] text-center">{row.remark_desc}</td>
 												<td className="py-2.5 px-4 border border-[var(--app-border)] text-center font-mono">{thres}</td>
-												<td className="py-2.5 px-4 border border-[var(--app-border)] text-center">{row.create_by}</td>
-												<td className="py-2.5 px-4 border border-[var(--app-border)] text-center">{row.create_dt}</td>
+												<td className="py-2.5 px-4 border border-[var(--app-border)] text-center">{row.created_by}</td>
+												<td className="py-2.5 px-4 border border-[var(--app-border)] text-center">{row.created_date}</td>
 												<td className="py-2.5 px-4 border border-[var(--app-border)] text-center">{row.update_by}</td>
-												<td className="py-2.5 px-4 border border-[var(--app-border)] text-center">{row.update_dt}</td>
+												<td className="py-2.5 px-4 border border-[var(--app-border)] text-center">{row.update_date}</td>
 												<td className="py-2.5 px-4 border border-[var(--app-border)] text-center">
 													<div className="flex items-center justify-center gap-2">
 														<button

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import api from '@/shared/api/axiosInstance';
+import { alertFillField, showAlert, showConfirm } from '@/helpers/AlertDialog';
 
 interface OptionItem {
 	value: string;
@@ -102,7 +103,7 @@ const CAMApprovalPage: React.FC<CAMApprovalPageProps> = ({ applNo, onClose }) =>
 			const camData: CAMApprovalPageData = response.data;
 
 			if (camData.withdrawnBy) {
-				alert(`This Cam has been withdrawn by ${camData.withdrawnBy}`);
+				await showAlert(`This Cam has been withdrawn by ${camData.withdrawnBy}`, { variant: "warning" });
 				onClose?.();
 				return;
 			}
@@ -147,34 +148,32 @@ const CAMApprovalPage: React.FC<CAMApprovalPageProps> = ({ applNo, onClose }) =>
 				data.purposeRequiresYearlyAssessment &&
 				(data.totalNetFinanceExternal ?? 0) >= INDIVIDUAL_ASSESSMENT_THRESHOLD
 			) {
-				const proceed = window.confirm(
-					"Total pembiayaan dari CAM ini \u2265 Rp 3.000.000.000\n" +
+				const proceed = await showConfirm("Total pembiayaan dari CAM ini \u2265 Rp 3.000.000.000\n" +
 					"sehingga cabang wajib melakukan Individual Assessment setiap tahun.\n" +
-					"Lanjutkan?"
-				);
+					"Lanjutkan?");
 				if (!proceed) return;
 			}
 
 			if (gpsVendorCheckApplies && redCode && !gpsVendor) {
-				alert("Please select GPS Vendor");
+				alertFillField("Please select GPS Vendor");
 				return;
 			}
 
 			if (data.showSurveyIndependent && surveyRequired) {
 				if (isiSurv === "") {
-					alert("Survey Independent can`t be empty!");
+					alertFillField("Survey Independent can`t be empty!");
 					return;
 				}
 				if (isiSurv === "1" && isiResult === "") {
-					alert("Result Survey Independent can`t be empty!");
+					alertFillField("Result Survey Independent can`t be empty!");
 					return;
 				}
 			}
 		} else if (finalApproval === "RW") {
-			const proceed = window.confirm("Are you sure Reject this CAM to Watchlist?");
+			const proceed = await showConfirm("Are you sure Reject this CAM to Watchlist?");
 			if (!proceed) return;
 		} else {
-			const proceed = window.confirm("Are you sure to reject this CAM?");
+			const proceed = await showConfirm("Are you sure to reject this CAM?");
 			if (!proceed) return;
 		}
 
@@ -201,7 +200,7 @@ const CAMApprovalPage: React.FC<CAMApprovalPageProps> = ({ applNo, onClose }) =>
 			);
 
 			if (response.data.success) {
-				if (response.data.message) alert(response.data.message);
+				if (response.data.message) await showAlert(response.data.message, { variant: "success" });
 				onClose?.();
 			} else if (response.data.validationErrors?.length) {
 				setValidationErrors(response.data.validationErrors);

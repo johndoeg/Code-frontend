@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import api from '@/shared/api/axiosInstance';
+import { alertFillField, showAlert } from '@/helpers/AlertDialog';
 import Pagination from '@/helpers/Pagination';
 import { DEFAULT_PAGE_LIMIT } from '@/shared/constants/DefaultValue';
 import AsOfDatePicker from '@/shared/components/AsOfDatePickerComponent';
@@ -369,7 +370,7 @@ const WatchListEntryByCorsec: React.FC = () => {
 			setAttachments((prev) => [...prev, ...response.data.saved]);
 		} catch (err: any) {
 			console.error('Upload error:', err);
-			alert(err?.response?.data?.error ?? 'Failed to upload file.');
+			showAlert(err?.response?.data?.error ?? 'Failed to upload file.', { variant: "error" });
 		} finally {
 			setUploading(false);
 		}
@@ -384,7 +385,7 @@ const WatchListEntryByCorsec: React.FC = () => {
 			if (remaining.length + slots.length === 0) setSlots([null]);
 		} catch (err) {
 			console.error('Remove attachment error:', err);
-			alert('Failed to remove attachment.');
+			showAlert('Failed to remove attachment.', { variant: "error" });
 		}
 	};
 
@@ -429,7 +430,7 @@ const WatchListEntryByCorsec: React.FC = () => {
 
 	const confirmDelete = async () => {
 		if (!deleteNo || !deleteReason.trim()) {
-			alert('Please fill the reason for delete.');
+			alertFillField('Please fill the reason for delete.');
 			return;
 		}
 		setDeleting(true);
@@ -439,7 +440,7 @@ const WatchListEntryByCorsec: React.FC = () => {
 			fetchList(page);
 		} catch (err: any) {
 			console.error('Delete error:', err);
-			alert(err?.response?.data?.error ?? 'Failed to delete. Please try again.');
+			showAlert(err?.response?.data?.error ?? 'Failed to delete. Please try again.', { variant: "error" });
 		} finally {
 			setDeleting(false);
 		}

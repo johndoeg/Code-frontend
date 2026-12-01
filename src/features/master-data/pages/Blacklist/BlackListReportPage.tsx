@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import api from '@/shared/api/axiosInstance';
+import { alertFillField, showAlert } from '@/helpers/AlertDialog';
 import Pagination from '@/helpers/Pagination';
 import { DEFAULT_PAGE_LIMIT } from '@/shared/constants/DefaultValue';
 import AsOfDatePicker from '@/shared/components/AsOfDatePickerComponent';
@@ -121,7 +122,7 @@ const BlacklistReportPage: React.FC = () => {
 
 	const handlePreview = async (targetPage: number = 1) => {
 		if (!asOf) {
-			alert('Please fill the As Of date first.');
+			alertFillField('Please fill the As Of date first.');
 			return;
 		}
 
@@ -159,7 +160,7 @@ const BlacklistReportPage: React.FC = () => {
 	const handlePrint = async () => {
 		const base = appliedParamsRef.current;
 		if (!base || total === 0) {
-			alert('Please preview the data first.');
+			showAlert('Please preview the data first.', { variant: "warning" });
 			return;
 		}
 
@@ -270,7 +271,7 @@ const BlacklistReportPage: React.FC = () => {
 
 	const handleExport = async (kind: 'excel' | 'word') => {
 		if (!asOf) {
-			alert('Please fill the As Of date first.');
+			alertFillField('Please fill the As Of date first.');
 			return;
 		}
 

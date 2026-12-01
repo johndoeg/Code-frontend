@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import api from '@/shared/api/axiosInstance';
+import { alertFillField, showAlert } from '@/helpers/AlertDialog';
 import Pagination from '@/helpers/Pagination';
 import { DEFAULT_PAGE_LIMIT } from '@/shared/constants/DefaultValue';
 import Formatter from '@/helpers/Formatter';
@@ -167,18 +168,18 @@ const InvoiceInsurancePage: React.FC<Props> = ({ insurer, title }) => {
 	};
 
 	const handleConfirm = async () => {
-		if (checked.size === 0) { alert('Please, select at least one contract!'); return; }
+		if (checked.size === 0) { alertFillField('Please, select at least one contract!'); return; }
 		setConfirming(true);
 		try {
 			const res = await api.post(`${base}/confirm`, {
 				asof: detailAsof,
 				leases: Array.from(checked),
 			});
-			alert(res.data?.message || 'Successful');
+			showAlert(res.data?.message || 'Successful', { variant: "success" });
 			closeDetail();
 			fetchSummaries();
 		} catch (e: any) {
-			alert(e.response?.data?.message || 'Failed');
+			showAlert(e.response?.data?.message || 'Failed', { variant: "error" });
 		} finally {
 			setConfirming(false);
 		}
@@ -213,7 +214,7 @@ const InvoiceInsurancePage: React.FC<Props> = ({ insurer, title }) => {
 		setUpError(null);
 		try {
 			await api.post(`${base}/upload`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
-			alert('File uploaded and data inserted successfully!');
+			showAlert('File uploaded and data inserted successfully!', { variant: "success" });
 			setUploadOpen(false);
 			fetchSummaries();
 		} catch (e: any) {
@@ -241,7 +242,7 @@ const InvoiceInsurancePage: React.FC<Props> = ({ insurer, title }) => {
 		setPayError(null);
 		try {
 			const res = await api.post(`${base}/payment`, { batchno: payBatch, pmt_dt: toLocalISO(payDate) });
-			alert(res.data?.message || 'Successful');
+			showAlert(res.data?.message || 'Successful', { variant: "success" });
 			setPayOpen(false);
 			fetchSummaries();
 		} catch (e: any) {

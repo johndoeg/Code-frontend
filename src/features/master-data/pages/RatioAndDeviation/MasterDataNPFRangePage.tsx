@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from "react";
 import api from '@/shared/api/axiosInstance';
+import { showAlert, showConfirm } from '@/helpers/AlertDialog';
 import AsOfDatePickerComponent from '@/shared/components/AsOfDatePickerComponent';
 import { allowAmountAndDot, blockNonNumericKey, parseISO } from '@/shared/utils/helpers';
 
@@ -130,20 +131,20 @@ const MasterNpfRangePage: React.FC = () => {
             setModalOpen(true);
         } catch (err) {
             console.error("Get record error:", err);
-            alert("Failed to load record");
+            showAlert("Failed to load record", { variant: "error" });
         }
     };
 
     const handleDelete = async (id: number) => {
-        if (!window.confirm("Are you sure to delete this record?!")) return;
+        if (!(await showConfirm("Are you sure to delete this record?!"))) return;
         try {
             await api.delete(`/MasterData/npf-range/${id}`);
-            alert("Deleted sucess!");
+            showAlert("Deleted sucess!", { variant: "success" });
             loadList();
             loadLastUpdate();
         } catch (err) {
             console.error("Delete error:", err);
-            alert("Failed!");
+            showAlert("Failed!", { variant: "error" });
         }
     };
 

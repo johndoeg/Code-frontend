@@ -3,6 +3,7 @@ import api from '@/shared/api/axiosInstance';
 import Pagination from '@/helpers/Pagination';
 import { DEFAULT_PAGE_LIMIT } from '@/shared/constants/DefaultValue';
 import AsOfDatePicker from '@/shared/components/AsOfDatePickerComponent';
+import { alertFillField, showAlert } from '@/helpers/AlertDialog';
 
 type MemoType = "NW" | "RL" | "RS" | "";
 
@@ -76,6 +77,8 @@ const dateToDDMMYYYY = (d: Date | null): string => {
 	const month = String(d.getMonth() + 1).padStart(2, "0");
 	return `${day}-${month}-${d.getFullYear()}`;
 };
+
+const isOn = (v: unknown): boolean => ["1", "TRUE", "Y", "YES"].includes(String(v ?? "").trim().toUpperCase());
 
 const startOfToday = (): Date => {
 	const d = new Date();
@@ -213,7 +216,7 @@ const EmployeeMemoPage: React.FC = () => {
 			}));
 			setFormPositions(d.positions);
 		} catch {
-			alert("Data Not Found!");
+			showAlert("Data Not Found!", { variant: "warning" });
 		}
 	};
 
@@ -244,9 +247,9 @@ const EmployeeMemoPage: React.FC = () => {
 				branch_cd: d.branch_cd,
 				div_id: d.div_id,
 				position_id: d.position_id,
-				facility_laptop: d.facility_laptop === "1",
-				facility_email: d.facility_email === "1",
-				facility_app: d.facility_app === "1",
+				facility_laptop: isOn(d.facility_laptop),
+				facility_email: isOn(d.facility_email),
+				facility_app: isOn(d.facility_app),
 				reloc_branch: !!d.new_branch,
 				new_branch: d.new_branch,
 				reloc_position: !!d.new_position,
@@ -255,24 +258,24 @@ const EmployeeMemoPage: React.FC = () => {
 			setIsEditMode(true);
 			setMemoModalOpen(true);
 		} catch {
-			alert("Data Not Found!");
+			showAlert("Data Not Found!", { variant: "warning" });
 		}
 	};
 
 	const handleSaveMemo = async () => {
 		const { memo_type, employee_id, employee_fullname, branch_cd, div_id, position_id } = form;
 		if (!memo_type || !memoDt || !position_id || !branch_cd || !div_id) {
-			alert("Please fill all required fields.");
+			alertFillField("Please fill all required fields.");
 			return;
 		}
 		
 		if (memo_type === "NW" && !employee_fullname) {
-			alert("Please fill Employee Fullname.");
+			alertFillField("Please fill Employee Fullname.");
 			return;
 		}
 		
 		if ((memo_type === "RL" || memo_type === "RS") && !employee_id) {
-			alert("Please select an employee.");
+			alertFillField("Please select an employee.");
 			return;
 		}
 
@@ -299,43 +302,43 @@ const EmployeeMemoPage: React.FC = () => {
 				email_off: memo_type === "RS" ? dateToDDMMYYYY(emailOffDate) : "",
 				app_off: memo_type === "RS" ? dateToDDMMYYYY(appOffDate) : "",
 			});
-			alert(res.data.message);
+			showAlert(res.data.message, { variant: res.data.success === false ? "error" : "success" });
 			setMemoModalOpen(false);
 			handleSearch();
 		} catch (err: any) {
-			alert(err?.response?.data?.message || "Save failed. Please try again.");
+			showAlert(err?.response?.data?.message || "Save failed. Please try again.", { variant: "error" });
 		} finally {
 			setSaving(false);
 		}
 	};
 
 	const handleCancelMemo = async () => {
-		if (!cancelReason.trim()) { alert("Please enter a cancel reason."); return; }
+		if (!cancelReason.trim()) { alertFillField("Please enter a cancel reason."); return; }
 		try {
 			const res = await api.post('/Employee/memo/cancel', {
 				memo_id: cancelId, cancel_reason: cancelReason,
 			});
-			alert(res.data.message);
+			showAlert(res.data.message, { variant: res.data.success === false ? "error" : "success" });
 			setCancelModalOpen(false);
 			setCancelReason("");
 			handleSearch();
 		} catch (err: any) {
-			alert(err?.response?.data?.message || "Failed");
+			showAlert(err?.response?.data?.message || "Failed", { variant: "error" });
 		}
 	};
 
 	const handleEmailUpdate = async () => {
-		if (!emailVal.trim()) { alert("Please enter an email."); return; }
+		if (!emailVal.trim()) { alertFillField("Please enter an email."); return; }
 		try {
 			const res = await api.post('/Employee/memo/email', {
 				memo_id: emailId, email: emailVal,
 			});
-			alert(res.data.message);
+			showAlert(res.data.message, { variant: res.data.success === false ? "error" : "success" });
 			setEmailModalOpen(false);
 			setEmailVal("");
 			handleSearch();
 		} catch (err: any) {
-			alert(err?.response?.data?.message || "Failed");
+			showAlert(err?.response?.data?.message || "Failed", { variant: "error" });
 		}
 	};
 
@@ -512,7 +515,7 @@ const EmployeeMemoPage: React.FC = () => {
 
 							<FormRow label="Employee Fullname *">
 								{isNW ? (
-									<input type="text" value={form.employee_fullname} readOnly={fieldLocked}
+									<input type="text" value={form.employee_fullname} disabled={fieldLocked}
 										onChange={e => setField("employee_fullname", e.target.value)} className={inputCls} />
 								) : (
 									<select value={form.employee_id_old} disabled={fieldLocked}
@@ -524,7 +527,7 @@ const EmployeeMemoPage: React.FC = () => {
 							</FormRow>
 
 							<FormRow label="Employee ID *">
-								<input type="text" value={form.employee_id} readOnly={isOldEmp || fieldLocked}
+								<input type="text" value={form.employee_id} disabled={isOldEmp || fieldLocked}
 									onChange={e => setField("employee_id", e.target.value)} className={inputCls} />
 							</FormRow>
 

@@ -2,7 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import api from '@/shared/api/axiosInstance';
 import Pagination from '@/helpers/Pagination';
 import { DEFAULT_PAGE_LIMIT } from '@/shared/constants/DefaultValue';
-import { esc, filenameFromDisposition } from '@/shared/utils/helpers';
+import { filenameFromDisposition } from '@/shared/utils/helpers';
+import { alertFillField, showAlert } from '@/helpers/AlertDialog';
+import PrintPreview, { PRINT_TD, PRINT_TH } from '@/helpers/PrintPreview';
 
 interface Branch {
 	branchCd: string;
@@ -25,62 +27,78 @@ interface SalesRecord {
 const todayShort = () =>
 	new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric" });
 
-const buildPrintHtml = (records: SalesRecord[], printBy: string, branchName: string) => {
-	const rows = records.length
-		? records.map(r => `
-			<tr>
-				<td class="c">${r.no}</td>
-				<td>${esc(r.salesNo)}</td>
-				<td>${esc(r.name)}</td>
-				<td>${esc(r.address || "-")}</td>
-				<td>${esc(r.accNo || "-")}</td>
-				<td>${esc(r.bankName || "-")}</td>
-				<td>${esc(r.bankBranch || "-")}</td>
-				<td>${esc(r.npwpNo || "-")}</td>
-				<td>${esc(r.status)}</td>
-			</tr>`).join("")
-		: `<tr><td colspan="9" class="c">No sales records found</td></tr>`;
+interface PrintReport {
+	records: SalesRecord[];
+	printBy: string;
+	printDate: string;
+	branchName: string;
+}
 
-	return `<!DOCTYPE html>
-<html>
-<head>
-	<meta charset="utf-8">
-	<title>List of Sales - ${esc(branchName)}</title>
-	<style>
-		body { font-family: Tahoma, sans-serif; font-size: 12px; margin: 16px; }
-		.title { text-align: center; font-size: 16px; font-weight: bold; letter-spacing: 0.2em; margin-bottom: 6px; }
-		.meta { text-align: center; margin-bottom: 12px; }
-		table { border-collapse: collapse; width: 100%; }
-		th, td { border: 1px solid #000; padding: 4px 6px; vertical-align: top; text-align: left; }
-		th { background: #f0f0f0; text-align: center; }
-		thead { display: table-header-group; }
-		tr { page-break-inside: avoid; }
-		.c { text-align: center; }
-		@page { size: landscape; margin: 10mm; }
-	</style>
-</head>
-<body onload="window.print()" onafterprint="window.close()">
-	<div class="title">List of Sales</div>
-	<div class="meta">Branch : ${esc(branchName)}<br>Print By - Date : ${esc(printBy)} - ${todayShort()}</div>
-	<table>
-		<thead>
-			<tr>
-				<th style="width:5%">No.</th>
-				<th style="width:10%">Sales No.</th>
-				<th style="width:15%">Name</th>
-				<th style="width:25%">Address</th>
-				<th style="width:10%">Acc No.</th>
-				<th style="width:10%">Bank</th>
-				<th style="width:10%">Bank Branch</th>
-				<th style="width:10%">NPWP</th>
-				<th style="width:5%">Status</th>
-			</tr>
-		</thead>
-		<tbody>${rows}</tbody>
-	</table>
-</body>
-</html>`;
-};
+const PRINT_COLUMNS: { label: string; width: string }[] = [
+	{ label: 'No.', width: '5%' },
+	{ label: 'Sales No.', width: '10%' },
+	{ label: 'Name', width: '15%' },
+	{ label: 'Address', width: '25%' },
+	{ label: 'Acc No.', width: '10%' },
+	{ label: 'Bank', width: '10%' },
+	{ label: 'Bank Branch', width: '10%' },
+	{ label: 'NPWP', width: '10%' },
+	{ label: 'Status', width: '5%' },
+];
+
+function SalesPrintPreview({ report, onClose }: { report: PrintReport; onClose: () => void }) {
+	const center: React.CSSProperties = { ...PRINT_TD, textAlign: 'center' };
+	return (
+		<PrintPreview label="List of Sales" onClose={onClose}>
+			<div style={{ textAlign: 'center', fontSize: 16, letterSpacing: '0.2em', fontWeight: 'bold' }}>
+				List of Sales
+			</div>
+			<div style={{ textAlign: 'center', marginBottom: 8 }}>
+				Branch : {report.branchName}
+				<br />
+				Print By - Date : {report.printBy} - {report.printDate}
+			</div>
+
+			<table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+				<colgroup>
+					{PRINT_COLUMNS.map((c) => (
+						<col key={c.label} style={{ width: c.width }} />
+					))}
+				</colgroup>
+				<thead>
+					<tr>
+						{PRINT_COLUMNS.map((c) => (
+							<th key={c.label} style={PRINT_TH}>{c.label}</th>
+						))}
+					</tr>
+				</thead>
+				<tbody>
+					{report.records.length === 0 ? (
+						<tr>
+							<td colSpan={PRINT_COLUMNS.length} style={{ ...center, color: '#EE0000', fontSize: 16 }}>
+								Data Not Found..
+							</td>
+						</tr>
+					) : (
+						report.records.map((r, idx) => (
+							<tr key={`${r.salesNo}-${idx}`}>
+								<td style={center}>{r.no}</td>
+								<td style={PRINT_TD}>{r.salesNo}</td>
+								<td style={PRINT_TD}>{r.name}</td>
+								<td style={PRINT_TD}>{r.address || '-'}</td>
+								<td style={PRINT_TD}>{r.accNo || '-'}</td>
+								<td style={PRINT_TD}>{r.bankName || '-'}</td>
+								<td style={PRINT_TD}>{r.bankBranch || '-'}</td>
+								<td style={PRINT_TD}>{r.npwpNo || '-'}</td>
+								<td style={center}>{r.status}</td>
+							</tr>
+						))
+					)}
+				</tbody>
+			</table>
+		</PrintPreview>
+	);
+}
 
 const Spinner: React.FC = () => (
 	<svg className="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
@@ -100,13 +118,19 @@ const ListOfSalesPage: React.FC = () => {
 	const [total, setTotal] = useState(0);
 	const [printing, setPrinting] = useState(false);
 	const [exporting, setExporting] = useState(false);
+	const [printReport, setPrintReport] = useState<PrintReport | null>(null);
 	const limit = DEFAULT_PAGE_LIMIT;
 
 	useEffect(() => {
 		const fetchBranches = async () => {
 			try {
 				const response = await api.get(`/MasterData/branches`);
-				setBranches(response.data);
+				const list: Branch[] = Array.isArray(response.data) ? response.data : [];
+				setBranches(
+					[...list].sort((a, b) =>
+						String(a.branchCd ?? '').localeCompare(String(b.branchCd ?? ''), undefined, { numeric: true }),
+					),
+				);
 			} catch (err) {
 				console.error('Failed to load branches:', err);
 				setError('Failed to load branch list');
@@ -146,7 +170,7 @@ const ListOfSalesPage: React.FC = () => {
 
 	const handlePreview = () => {
 		if (!selectedBranch.trim()) {
-			alert('Please select a branch');
+			alertFillField('Please select a branch');
 			return;
 		}
 		setPage(1);
@@ -168,16 +192,9 @@ const ListOfSalesPage: React.FC = () => {
 
 	const handlePrint = async () => {
 		if (!selectedBranch.trim()) {
-			alert('Please select a branch');
+			alertFillField('Please select a branch');
 			return;
 		}
-
-		const printWindow = window.open('', '_blank');
-		if (!printWindow) {
-			alert('Popup blocked. Please allow popups for this site.');
-			return;
-		}
-		printWindow.document.write('<p style="font-family:Tahoma;padding:20px">Preparing report…</p>');
 
 		setPrinting(true);
 		try {
@@ -185,8 +202,7 @@ const ListOfSalesPage: React.FC = () => {
 				params: { branch_cd: selectedBranch },
 			});
 			if (!data.success) {
-				printWindow.close();
-				alert(data.message || 'Failed to load print data');
+				showAlert(data.message || 'Failed to load print data', { variant: 'error' });
 				return;
 			}
 
@@ -194,21 +210,25 @@ const ListOfSalesPage: React.FC = () => {
 				? 'Consolidate'
 				: branches.find(b => b.branchCd === selectedBranch)?.branchName ?? selectedBranch;
 
-			printWindow.document.open();
-			printWindow.document.write(buildPrintHtml(data.records || [], data.printBy || '', branchName));
-			printWindow.document.close();
+			setPrintReport({
+				records: data.records || [],
+				printBy: data.printBy || '',
+				printDate: todayShort(),
+				branchName,
+			});
 		} catch (err) {
 			console.error('Failed to load print data:', err);
-			printWindow.close();
-			alert('Failed to load print data. Please try again.');
+			showAlert('Failed to load print data. Please try again.', { variant: 'error' });
 		} finally {
 			setPrinting(false);
 		}
 	};
 
+	const closePrint = useCallback(() => setPrintReport(null), []);
+
 	const handleExportExcel = async () => {
 		if (!selectedBranch.trim()) {
-			alert('Please select a branch');
+			alertFillField('Please select a branch');
 			return;
 		}
 		setExporting(true);
@@ -230,7 +250,7 @@ const ListOfSalesPage: React.FC = () => {
 			window.URL.revokeObjectURL(url);
 		} catch (err) {
 			console.error('Failed to export sales list:', err);
-			alert('Failed to export. Please try again.');
+			showAlert('Failed to export. Please try again.', { variant: 'error' });
 		} finally {
 			setExporting(false);
 		}
@@ -414,6 +434,8 @@ const ListOfSalesPage: React.FC = () => {
 					)}
 				</div>
 			</div>
+
+			{printReport && <SalesPrintPreview report={printReport} onClose={closePrint} />}
 		</div>
 	);
 };

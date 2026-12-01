@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState, forwardRef, useImperativeHandle } from "react";
 import { useQuery } from '@tanstack/react-query';
 import api from '@/shared/api/axiosInstance';
+import { showAlert } from '@/helpers/AlertDialog';
 import AsOfDatePickerComponent from '@/shared/components/AsOfDatePickerComponent';
 import {
 	type Option,
@@ -223,7 +224,7 @@ const BusinessProfilePTPage = forwardRef<CamTabHandle, BusinessProfilePTPageProp
 				params: { apless, applno: applNo, period: newPeriod },
 			});
 			if (res.data?.valid === false) {
-				alert("Period in Organization Structure cannot > Period Create CAM");
+				showAlert("Period in Organization Structure cannot > Period Create CAM", { variant: "warning" });
 				setNewPeriod("");
 			}
 		} catch { }

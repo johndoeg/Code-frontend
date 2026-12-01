@@ -4,6 +4,7 @@ import CamViewTabs from '@/features/cam/pages/Onprocess/View/MainView/CamViewTab
 import type { CamCtx } from '@/features/cam/pages/Onprocess/View/MainView/CamViewTabs';
 import { ctxFromEditParams } from '@/shared/utils/helpers';
 import { DEFAULT_PAGE_LIMIT } from '@/shared/constants/DefaultValue';
+import { alertFillField } from '@/helpers/AlertDialog';
 
 interface Brand { brand: string; brand_nm: string; }
 interface Model { model: string; model_nm: string; }
@@ -85,9 +86,9 @@ const HistoryMRP: React.FC = () => {
 	}, [brand, model]);
 
 	const handleSearch = async () => {
-		if (!brand) { alert("Please select brand first!"); return; }
-		if (!model) { alert("Please select model first!"); return; }
-		if (!type) { alert("Please select type first!"); return; }
+		if (!brand) { alertFillField("Please select brand first!"); return; }
+		if (!model) { alertFillField("Please select model first!"); return; }
+		if (!type) { alertFillField("Please select type first!"); return; }
 
 		setLoading(true);
 		setError(null);

@@ -3,6 +3,7 @@ import api from '@/shared/api/axiosInstance';
 import Pagination from '@/helpers/Pagination';
 import { DEFAULT_PAGE_LIMIT } from '@/shared/constants/DefaultValue';
 import { useOptions } from '@/shared/hooks/useOptions';
+import { alertFillField, showAlert } from '@/helpers/AlertDialog';
 
 interface InsuranceRecord {
 	lease_no: string;
@@ -108,7 +109,7 @@ const InsuranceEntryPage: React.FC = () => {
 	};
 
 	const handleSearch = () => {
-		if (!contractNo.trim()) { alert('Please fill Contract No.'); return; }
+		if (!contractNo.trim()) { alertFillField('Please fill Contract No.'); return; }
 		setAppliedSearch(contractNo.trim());
 		setPage(1);
 	};
@@ -126,23 +127,23 @@ const InsuranceEntryPage: React.FC = () => {
 	};
 
 	const handleCancel = async (leaseNo: string) => {
-		if (!leaseNo) { alert("Can't cancel this contract"); return; }
+		if (!leaseNo) { showAlert("Can't cancel this contract", { variant: 'warning' }); return; }
 		try {
 			const res = await api.post('/InsuranceEntry/cancel', { lease_no: leaseNo });
 			if (res.data?.success) {
-				alert('Data has been canceled');
+				showAlert('Data has been canceled', { variant: 'success' });
 				fetchRecords();
 			} else {
-				alert('Error canceling contract.');
+				showAlert('Error canceling contract.', { variant: 'error' });
 			}
 		} catch {
-			alert('Error canceling contract.');
+			showAlert('Error canceling contract.', { variant: 'error' });
 		}
 	};
 
 	const openAddModal = () => {
 		if (!isWithinSaveWindow()) {
-			alert('Save data hanya saat diantara jam 6 dan 12 WIB!');
+			showAlert('Save data hanya saat diantara jam 6 dan 12 WIB!', { variant: 'warning' });
 			return;
 		}
 		setRetailContractNo('');
@@ -154,7 +155,7 @@ const InsuranceEntryPage: React.FC = () => {
 	};
 
 	const handleGetContractData = async () => {
-		if (!retailContractNo.trim()) { alert('Please fill Contract Retail No.'); return; }
+		if (!retailContractNo.trim()) { alertFillField('Please fill Contract Retail No.'); return; }
 		setContractRows([]);
 		setMasterContract('');
 		setSelectedItems(new Set());
@@ -167,7 +168,7 @@ const InsuranceEntryPage: React.FC = () => {
 			setContractRows(rows);
 			if (rows.length > 0) setMasterContract(rows[0].MSTR_CL ?? '');
 		} catch (e: any) {
-			alert(e.response?.data?.error || 'Failed to fetch contract data.');
+			showAlert(e.response?.data?.error || 'Failed to fetch contract data.', { variant: 'error' });
 		}
 	};
 
@@ -190,11 +191,11 @@ const InsuranceEntryPage: React.FC = () => {
 
 	const handleSave = async () => {
 		if (!isWithinSaveWindow()) {
-			alert('Save data hanya saat diantara jam 6 dan 12 WIB!');
+			showAlert('Save data hanya saat diantara jam 6 dan 12 WIB!', { variant: 'warning' });
 			return;
 		}
-		if (!retailContractNo.trim()) { alert('Please fill Contract Retail No.'); return; }
-		if (selectedItems.size === 0) { alert('Please, select at least one contract!'); return; }
+		if (!retailContractNo.trim()) { alertFillField('Please fill Contract Retail No.'); return; }
+		if (selectedItems.size === 0) { alertFillField('Please, select at least one contract!'); return; }
 
 		const arrayData = Array.from(selectedItems).map(key => {
 			const [ins_cd, lease_no] = key.split(',');
@@ -204,11 +205,11 @@ const InsuranceEntryPage: React.FC = () => {
 		setSaving(true);
 		try {
 			await api.post('/InsuranceEntry/save', { arrayData });
-			alert('SUCCESS');
+			showAlert('SUCCESS', { variant: 'success' });
 			setAddModalOpen(false);
 			fetchRecords();
 		} catch (e: any) {
-			alert(e.response?.data?.error || 'Failed to save. Please try again.');
+			showAlert(e.response?.data?.error || 'Failed to save. Please try again.', { variant: 'error' });
 		} finally {
 			setSaving(false);
 		}

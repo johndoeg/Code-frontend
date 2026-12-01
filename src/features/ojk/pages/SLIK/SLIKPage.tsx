@@ -3,6 +3,7 @@ import api from '@/shared/api/axiosInstance';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import { format } from 'date-fns';
+import { alertFillField, showAlert } from '@/helpers/AlertDialog';
 
 interface SegmentOption {
 	value: string;
@@ -47,7 +48,7 @@ const SlikReportingPage: React.FC = () => {
 
 	const handleCheckData = async () => {
 		if (!period) {
-			alert('Please select period first');
+			alertFillField('Please select period first');
 			return;
 		}
 
@@ -74,7 +75,7 @@ const SlikReportingPage: React.FC = () => {
 
 		} catch (error: any) {
 			console.error('Check data failed:', error);
-			alert('Failed to check data availability');
+			showAlert('Failed to check data availability', { variant: 'error' });
 			setModal(prev => ({ ...prev, isLoading: false }));
 		}
 	};
@@ -102,12 +103,12 @@ const SlikReportingPage: React.FC = () => {
 				handleExport();
 				setModal({ isOpen: false, type: null, isLoading: false });
 			} else {
-				alert('There is error during process, please reprocess again!');
+				showAlert('There is error during process, please reprocess again!', { variant: 'error' });
 				setModal(prev => ({ ...prev, isLoading: false }));
 			}
 		} catch (error: any) {
 			console.error('Reprocess failed:', error);
-			alert('Reprocess failed. Please try again.');
+			showAlert('Reprocess failed. Please try again.', { variant: 'error' });
 			setModal(prev => ({ ...prev, isLoading: false }));
 		}
 	};

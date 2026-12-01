@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import api from '@/shared/api/axiosInstance';
+import { alertFillField, showAlert, showConfirm } from '@/helpers/AlertDialog';
 
 interface CamSendCmoItem {
 	applNo: string;
@@ -69,8 +70,8 @@ const CAMSendCMOPage: React.FC<CAMSendCMOPageProps> = ({ applNos, multiple, onDo
 				if (cancelled) return;
 
 				if (res.data.blocking) {
-					alert(res.data.message);
-					onDone();
+					await showAlert(res.data.message, { variant: "warning" });
+					if (!cancelled) onDone();
 					return;
 				}
 
@@ -80,8 +81,8 @@ const CAMSendCMOPage: React.FC<CAMSendCMOPageProps> = ({ applNos, multiple, onDo
 				setPurposeOfFinance(init.purposeOfFinanceValue ?? "");
 			} catch {
 				if (!cancelled) {
-					alert("Failed to load approval form. Please try again.");
-					onDone();
+					await showAlert("Failed to load approval form. Please try again.", { variant: "error" });
+					if (!cancelled) onDone();
 				}
 			} finally {
 				if (!cancelled) setLoading(false);
@@ -95,13 +96,14 @@ const CAMSendCMOPage: React.FC<CAMSendCMOPageProps> = ({ applNos, multiple, onDo
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [applNos, multiple]);
 
-	const requiresYearlyAssessmentConfirm = () => {
+	const requiresYearlyAssessmentConfirm = async (): Promise<boolean> => {
 		if (!data) return true;
 		const purpofinc = data.purposeOfFinanceCondition;
 		if (purpofinc === "3" || purpofinc === "4") {
 			if (data.totalNetFinanceExternal >= 5_000_000_000) {
-				return window.confirm(
-					`Total pembiayaan dari CAM ini \u2265 Rp 5.000.000.000\nsehingga cabang wajib melakukan Individual Assessment setiap tahun.\nLanjutkan?`
+				return showConfirm(
+					`Total pembiayaan dari CAM ini \u2265 Rp 5.000.000.000\nsehingga cabang wajib melakukan Individual Assessment setiap tahun.\nLanjutkan?`,
+					{ variant: "warning" },
 				);
 			}
 		}
@@ -110,14 +112,14 @@ const CAMSendCMOPage: React.FC<CAMSendCMOPageProps> = ({ applNos, multiple, onDo
 
 	const handleConfirm = async () => {
 		if (!approval) {
-			alert("Please choose an approver.");
+			alertFillField("Please choose an approver.");
 			return;
 		}
 		if (redCode && !gpsVendor) {
-			alert("Please select GPS Vendor");
+			alertFillField("Please select GPS Vendor");
 			return;
 		}
-		if (!requiresYearlyAssessmentConfirm()) return;
+		if (!(await requiresYearlyAssessmentConfirm())) return;
 
 		setSubmitting(true);
 		try {
@@ -130,10 +132,10 @@ const CAMSendCMOPage: React.FC<CAMSendCMOPageProps> = ({ applNos, multiple, onDo
 				gpsVendor,
 				purposeOfFinance,
 			});
-			alert(res.data.message);
+			await showAlert(res.data.message, { variant: res.data.success === false ? "error" : "success" });
 			onDone();
 		} catch {
-			alert("Failed to submit approval. Please try again.");
+			await showAlert("Failed to submit approval. Please try again.", { variant: "error" });
 			onDone();
 		} finally {
 			setSubmitting(false);

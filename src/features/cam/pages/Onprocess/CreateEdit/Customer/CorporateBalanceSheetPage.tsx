@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState, forwardRef, useImperativeHandle } from "react";
 import { useQuery } from '@tanstack/react-query';
 import api from '@/shared/api/axiosInstance';
+import { showAlert, showConfirm } from '@/helpers/AlertDialog';
 import { selectCls, toNumber } from '@/shared/utils/helpers';
 
 interface FsItem {
@@ -250,7 +251,7 @@ const CorporateBalanceSheetPage = forwardRef<CamTabHandle, CorporateBalanceSheet
 				params: { apless, applno: applNo, period: toPeriod(year, month) },
 			});
 			if (res.data?.valid === false) {
-				alert("Period not valid");
+				showAlert("Period not valid", { variant: "warning" });
 				if (col === 1) { setNewYear1(""); setNewMonth1(""); } else { setNewYear2(""); setNewMonth2(""); }
 			}
 		} catch { }
@@ -276,20 +277,20 @@ const CorporateBalanceSheetPage = forwardRef<CamTabHandle, CorporateBalanceSheet
 
 	const handleDeleteConfirmed = async () => {
 		if (!pendingDelete || !pendingDelete.period) {
-			alert("choose the period first please..");
+			showAlert("choose the period first please..", { variant: "warning" });
 			return;
 		}
 		const { period } = pendingDelete;
-		if (!window.confirm(`Are you want to delete this period :${period}`)) return;
+		if (!(await showConfirm(`Are you want to delete this period :${period}`))) return;
 
 		setDeleting(true);
 		try {
 			await api.delete("/CAM/Customer/corporate", { params: { apless, period } });
-			alert(`The delete process of period :${period} is success`);
+			showAlert(`The delete process of period :${period} is success`, { variant: "success" });
 			setPendingDelete(null);
 			await refetch();
 		} catch {
-			alert("Delete failed. Please try again.");
+			showAlert("Delete failed. Please try again.", { variant: "error" });
 		} finally {
 			setDeleting(false);
 		}

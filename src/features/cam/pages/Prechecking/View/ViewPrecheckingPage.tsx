@@ -3,6 +3,7 @@ import { useSearchParams, useNavigate } from "react-router-dom";
 import { useQuery } from '@tanstack/react-query';
 import api from '@/shared/api/axiosInstance';
 import { isImageFile } from '@/shared/constants/DefaultValue';
+import { showAlert } from '@/helpers/AlertDialog';
 
 interface OcrField {
 	value: string;
@@ -191,6 +192,14 @@ const fileNameFromDisposition = (header: string | undefined, fallback: string): 
 	}
 	const plain = /filename="?([^";]+)"?/i.exec(header);
 	return plain ? plain[1] : fallback;
+};
+
+const blobErrorMessage = async (e: any, fallback: string): Promise<string> => {
+	const data = e?.response?.data;
+	if (data instanceof Blob) {
+		try { return JSON.parse(await data.text()).error ?? fallback; } catch { return fallback; }
+	}
+	return data?.error ?? fallback;
 };
 
 const DocPreviewModal: React.FC<{
@@ -807,7 +816,7 @@ const ViewPrecheckingPage: React.FC<ViewPrecheckingPageProps> = ({
 				params: { customer_document_id: doc.id },
 			});
 			if (!res.data?.url) {
-				alert(res.data?.error ?? "Dokumen tidak dapat ditampilkan.");
+				showAlert(res.data?.error ?? "Dokumen tidak dapat ditampilkan.", { variant: "error" });
 				return;
 			}
 			setPreview({
@@ -817,7 +826,7 @@ const ViewPrecheckingPage: React.FC<ViewPrecheckingPageProps> = ({
 				doc,
 			});
 		} catch (e: any) {
-			alert(e.response?.data?.error ?? "Gagal memuat pratinjau dokumen.");
+			showAlert(e.response?.data?.error ?? "Gagal memuat pratinjau dokumen.", { variant: "error" });
 		} finally {
 			setFetchingId(undefined);
 		}
@@ -835,7 +844,7 @@ const ViewPrecheckingPage: React.FC<ViewPrecheckingPageProps> = ({
 				const text = await (res.data as Blob).text();
 				let message = "Gagal mengunduh dokumen.";
 				try { message = JSON.parse(text).error ?? message; } catch { }
-				alert(message);
+				showAlert(message, { variant: "error" });
 				return;
 			}
 
@@ -845,7 +854,7 @@ const ViewPrecheckingPage: React.FC<ViewPrecheckingPageProps> = ({
 			);
 			triggerBlobDownload(res.data as Blob, fileName);
 		} catch (e: any) {
-			alert(e.response?.data?.error ?? "Gagal mengunduh dokumen.");
+			showAlert(await blobErrorMessage(e, "Gagal mengunduh dokumen."), { variant: "error" });
 		} finally {
 			setDownloadingId(undefined);
 		}

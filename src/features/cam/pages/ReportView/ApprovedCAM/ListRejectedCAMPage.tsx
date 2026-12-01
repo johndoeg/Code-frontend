@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import api from '@/shared/api/axiosInstance';
+import { alertFillField, showAlert } from '@/helpers/AlertDialog';
 import AsOfDatePicker from '@/shared/components/AsOfDatePickerComponent';
 import ReportPrintModal, { PRINT_CELL, PRINT_HEAD, fetchAllResponses } from '@/features/cam/components/ReportPrintModal';
 import Pagination from '@/helpers/Pagination';
@@ -155,7 +156,7 @@ const ListRejectedCAMPage: React.FC = () => {
 
 	const runSearch = async (pageNum: number) => {
 		if (!rejectDetail) {
-			alert('Please select who rejected the CAM');
+			alertFillField('Please select who rejected the CAM');
 			return;
 		}
 		setLoading(true);
@@ -182,7 +183,7 @@ const ListRejectedCAMPage: React.FC = () => {
 
 	const handlePrint = async () => {
 		if (!rejectDetail) {
-			alert('Please select who rejected the CAM');
+			alertFillField('Please select who rejected the CAM');
 			return;
 		}
 		setPrinting(true);
@@ -215,7 +216,7 @@ const ListRejectedCAMPage: React.FC = () => {
 
 	const handleExport = async () => {
 		if (!rejectDetail) {
-			alert('Please select who rejected the CAM');
+			alertFillField('Please select who rejected the CAM');
 			return;
 		}
 		setExporting(true);
@@ -237,7 +238,7 @@ const ListRejectedCAMPage: React.FC = () => {
 			window.URL.revokeObjectURL(url);
 		} catch (err) {
 			console.error('Export error:', err);
-			alert('Failed to export. Please try again.');
+			showAlert('Failed to export. Please try again.', { variant: "error" });
 		} finally {
 			setExporting(false);
 		}

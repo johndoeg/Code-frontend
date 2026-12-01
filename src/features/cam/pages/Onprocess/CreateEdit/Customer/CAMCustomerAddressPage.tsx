@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState, forwardRef, useImperativeHandle } from "react";
 import { useQuery } from '@tanstack/react-query';
 import api from '@/shared/api/axiosInstance';
+import { showAlert } from '@/helpers/AlertDialog';
 
 interface AddressData {
 	address3: string;
@@ -106,10 +107,10 @@ const CAMCustomerAddressPage = forwardRef<CamTabHandle, CAMCustomerAddressPagePr
 			} else if (res.data.errors) {
 				setErrors(res.data.errors);
 			} else {
-				alert(res.data.message || "Save failed. Please try again.");
+				showAlert(res.data.message || "Save failed. Please try again.", { variant: "error" });
 			}
 		} catch {
-			alert("Save failed. Please try again.");
+			showAlert("Save failed. Please try again.", { variant: "error" });
 		} finally {
 			setSaving(false);
 		}

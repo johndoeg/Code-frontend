@@ -69,7 +69,8 @@ const EmployeeDataPage: React.FC = () => {
 					api.get('/Employee/positions'),
 				]);
 				setSearchOptions(opts.data);
-				setBranches(brs.data);
+				setBranches([...(brs.data ?? [])].sort((a: Branch, b: Branch) =>
+					String(a.branch_cd).localeCompare(String(b.branch_cd), undefined, { numeric: true })));
 				setDivisions(divs.data);
 				setPositions(pos.data);
 			} catch {

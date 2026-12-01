@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import api from '@/shared/api/axiosInstance';
+import { showAlert, showConfirm } from '@/helpers/AlertDialog';
 import Pagination from '@/helpers/Pagination';
 import AsOfDatePicker from '@/shared/components/AsOfDatePickerComponent';
 import ReportPrintModal, { PRINT_CELL, PRINT_HEAD } from '@/features/cam/components/ReportPrintModal';
@@ -468,7 +469,7 @@ const EspayInvoicePage: React.FC = () => {
 			closeModal();
 			setPageError(null);
 			await handleSearch();
-			window.alert(response.data?.message ?? 'Invoice saved.');
+			showAlert(response.data?.message ?? 'Invoice saved.', { variant: "success" });
 		} catch (err: any) {
 			setModalError(err?.response?.data?.message ?? 'Failed to save invoice. Please try again.');
 		} finally {
@@ -496,7 +497,7 @@ const EspayInvoicePage: React.FC = () => {
 			closeModal();
 			setPageError(null);
 			await handleSearch();
-			window.alert(response.data?.message ?? 'Invoices saved.');
+			showAlert(response.data?.message ?? 'Invoices saved.', { variant: "success" });
 		} catch (err: any) {
 			setModalError(err?.response?.data?.message ?? 'Failed to save invoices. Please try again.');
 		} finally {
@@ -513,11 +514,11 @@ const EspayInvoicePage: React.FC = () => {
 	};
 
 	const handleDelete = async (idData: number) => {
-		if (!window.confirm('Delete this invoice?')) return;
+		if (!(await showConfirm('Delete this invoice?'))) return;
 		setDeletingId(idData);
 		try {
 			const response = await api.delete(`/Espay/invoice/${idData}`);
-			window.alert(response.data?.message ?? 'Invoice deleted.');
+			showAlert(response.data?.message ?? 'Invoice deleted.', { variant: "success" });
 			await handleSearch();
 		} catch (err: any) {
 			setPageError(err?.response?.data?.message ?? 'Failed to delete invoice. Please try again.');

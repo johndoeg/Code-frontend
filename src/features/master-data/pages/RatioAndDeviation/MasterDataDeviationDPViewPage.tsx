@@ -1,5 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import api from '@/shared/api/axiosInstance';
+import { alertFillField, showAlert } from '@/helpers/AlertDialog';
 
 interface CamRow {
     appl_no: string;
@@ -81,7 +82,7 @@ const MasterDataDeviationDPPage: React.FC = () => {
 
     const handleSearch = useCallback(async () => {
         if (!apless) {
-            alert("Pilih customer dari daftar terlebih dahulu");
+            alertFillField("Pilih customer dari daftar terlebih dahulu");
             return;
         }
 
@@ -92,7 +93,7 @@ const MasterDataDeviationDPPage: React.FC = () => {
             const data = res.data;
 
             if (!Array.isArray(data) || data.length === 0) {
-                alert("Tidak ada CAM Number di onhand CMO untuk customer tersebut");
+                showAlert("Tidak ada CAM Number di onhand CMO untuk customer tersebut", { variant: "warning" });
                 setRows([]);
                 setSearched(false);
                 return;
@@ -123,7 +124,7 @@ const MasterDataDeviationDPPage: React.FC = () => {
             setSearched(true);
         } catch (err) {
             console.error("CAM list error:", err);
-            alert("Gagal mengambil data");
+            showAlert("Gagal mengambil data", { variant: "error" });
         } finally {
             setSearching(false);
         }

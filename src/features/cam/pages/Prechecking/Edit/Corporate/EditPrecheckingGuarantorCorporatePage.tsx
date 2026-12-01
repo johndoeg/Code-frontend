@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '@/shared/api/axiosInstance';
+import { alertFillField, showAlert, showConfirm } from '@/helpers/AlertDialog';
 import { MAX_FILE_LIMIT } from '@/shared/constants/DefaultValue';
 import {
 	type UploadedDoc, type IdType, type MaritalOption, type PreviewState, type DukcapilVerification,
@@ -10,8 +11,8 @@ import {
 import { asPhotoSrc, docsSignature, formatDobInput, newUid, token } from '@/shared/utils/helpers';
 
 const CANCEL_PATH = '/cam-request-onhand';
-const DIR_PREFIX = 'corp-ocr-ktp_';
-const WNA_PREFIX = 'wna-corp-board_';
+const DIR_PREFIX = 'corp-guarantor-ocr-ktp_';
+const WNA_PREFIX = 'wna-corp-guarantor-board_';
 const SH_PREFIX = 'shareholder-npwp_';
 const SH_NAME_MAX = 100;
 const SH_NPWP_MAX = 16;
@@ -207,7 +208,7 @@ const comparableWna = (w: WnaEntry) => ({ id: w.ocrId, name: w.name.trim(), idNo
 const comparableShareholder = (x: ShareholderEntry) => ({ id: x.ocrId, name: x.name.trim(), npwp: x.npwpNo.trim() });
 const isBlankNewShareholder = (x: ShareholderEntry) => !x.ocrId && !x.name.trim() && !x.npwpNo.trim();
 
-const LOCAL_STYLE_ID = 'edit-prechecking-corporate-styles';
+const LOCAL_STYLE_ID = 'edit-prechecking-guarantor-corporate-styles';
 const LOCAL_CSS = `
   .director-tabs-wrap { border: 1.5px solid var(--border); border-radius: 14px; background: #FAFCFF; overflow: hidden; margin-bottom: 18px; }
   .director-tabbar { display: flex; align-items: stretch; overflow-x: auto; background: #F4F7FF; border-bottom: 1.5px solid var(--border); }
@@ -270,7 +271,7 @@ const VerBadge: React.FC<{ value?: string; checked: boolean }> = ({ value, check
 	return value === 'True' ? <span className="badge ok">True</span> : <span className="badge no">False</span>;
 };
 
-const EditPrecheckingCorporatePage: React.FC = () => {
+const EditPrecheckingGuarantorCorporatePage: React.FC = () => {
 	useInjectStyles();
 	useEffect(() => {
 		let tag = document.getElementById(LOCAL_STYLE_ID) as HTMLStyleElement | null;
@@ -321,7 +322,7 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 	const closePreview = useCallback(() => setPreview(PREVIEW_CLOSED), []);
 
 	const fetchDocs = useCallback(async (): Promise<UploadedDoc[]> => {
-		const res = await api.get('/Prechecking/EditPT/documents-corporate', {
+		const res = await api.get('/CAM/Prechecking/documents-guarantor-corporate', {
 			params: { apless, prechecking_id: precheckingId },
 		});
 		return (res.data ?? []) as UploadedDoc[];
@@ -370,11 +371,11 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 		const ALLOWED = ['.png', '.jpg', '.jpeg', '.pdf', '.tiff', '.tif'];
 		const ext = '.' + (file.name.split('.').pop() || '').toLowerCase();
 		if (!ALLOWED.includes(ext)) {
-			alert('Format file tidak didukung.\nFormat yang diizinkan: PNG, JPG, PDF, TIFF');
+			showAlert('Format file tidak didukung.\nFormat yang diizinkan: PNG, JPG, PDF, TIFF', { variant: "warning" });
 			return false;
 		}
 		if (ext !== '.pdf' && file.size > MAX_FILE_LIMIT * 1024 * 1024) {
-			alert(`Ukuran file melebihi batas maksimal (${MAX_FILE_LIMIT} MB).`);
+			showAlert(`Ukuran file melebihi batas maksimal (${MAX_FILE_LIMIT} MB).`, { variant: "warning" });
 			return false;
 		}
 		setUploadingDocs((prev) => new Set(prev).add(docType));
@@ -386,17 +387,17 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 			fd.append('document_type', docType);
 			fd.append('cust_type', 'PT');
 			fd.append('lessee_type', data?.lessee_type || '');
-			const res = await api.post('/Prechecking/EditPT/upload-document-corporate', fd, {
+			const res = await api.post('/CAM/Prechecking/upload-document-guarantor-corporate', fd, {
 				headers: { 'Content-Type': 'multipart/form-data' },
 			});
 			if (!res.data?.success) {
-				alert(res.data?.message ?? 'Upload gagal. Silakan coba lagi.');
+				showAlert(res.data?.message ?? 'Upload gagal. Silakan coba lagi.', { variant: "error" });
 				return false;
 			}
 			await refreshDocs();
 			return true;
 		} catch (e: any) {
-			alert(e.response?.data?.message ?? 'Upload gagal. Periksa koneksi dan coba lagi.');
+			showAlert(e.response?.data?.message ?? 'Upload gagal. Periksa koneksi dan coba lagi.', { variant: "error" });
 			return false;
 		} finally {
 			setUploadingDocs((prev) => {
@@ -408,19 +409,19 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 	};
 
 	const deleteDocNow = async (docId: number, confirmFirst = true): Promise<boolean> => {
-		if (confirmFirst && !window.confirm('Apakah Anda yakin ingin menghapus dokumen ini?')) return false;
+		if (confirmFirst && !(await showConfirm('Apakah Anda yakin ingin menghapus dokumen ini?'))) return false;
 		setDeletingDocs((prev) => new Set(prev).add(docId));
 		try {
-			const res = await api.post('/Prechecking/EditPT/delete-document-corporate', {
+			const res = await api.post('/CAM/Prechecking/delete-document-guarantor-corporate', {
 				customer_document_id: docId, prechecking_id: precheckingId, nik: '',
 			});
 			if (!res.data?.success) {
-				alert(res.data?.message ?? 'Hapus dokumen gagal. Silakan coba lagi.');
+				showAlert(res.data?.message ?? 'Hapus dokumen gagal. Silakan coba lagi.', { variant: "error" });
 				return false;
 			}
 			return true;
 		} catch (e: any) {
-			alert(e.response?.data?.message ?? 'Hapus dokumen gagal. Periksa koneksi dan coba lagi.');
+			showAlert(e.response?.data?.message ?? 'Hapus dokumen gagal. Periksa koneksi dan coba lagi.', { variant: "error" });
 			return false;
 		} finally {
 			setDeletingDocs((prev) => {
@@ -451,14 +452,14 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 		}
 		setPreviewLoadingId(doc.id);
 		try {
-			const res = await api.get('/Prechecking/EditPT/view-document-corporate', { params: { customer_document_id: doc.id } });
+			const res = await api.get('/CAM/Prechecking/view-document-guarantor-corporate', { params: { customer_document_id: doc.id } });
 			if (res.data?.success && res.data?.view_url) {
 				setPreview({ open: true, name: doc.name, previewUrl: res.data.view_url });
 			} else {
-				alert(res.data?.message ?? 'Dokumen tidak dapat ditampilkan.');
+				showAlert(res.data?.message ?? 'Dokumen tidak dapat ditampilkan.', { variant: "error" });
 			}
 		} catch (e: any) {
-			alert(e.response?.data?.message ?? 'Gagal memuat pratinjau dokumen.');
+			showAlert(e.response?.data?.message ?? 'Gagal memuat pratinjau dokumen.', { variant: "error" });
 		} finally {
 			setPreviewLoadingId(null);
 		}
@@ -485,9 +486,9 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 			setLoadError(null);
 			try {
 				const [editR, lesseeR, maritalR, docList] = await Promise.all([
-					api.get('/Prechecking/EditPT/edit-corporate', { params: { apless, prechecking_id: precheckingId } }),
-					api.get('/Prechecking/EditPT/lessee-types').catch(() => ({ data: [] })),
-					api.get('/Prechecking/EditPT/marital-statuses').catch(() => ({ data: [] })),
+					api.get('/CAM/Prechecking/edit-guarantor-corporate', { params: { apless, prechecking_id: precheckingId } }),
+					api.get('/CAM/Prechecking/lessee-types').catch(() => ({ data: [] })),
+					api.get('/CAM/Prechecking/marital-statuses').catch(() => ({ data: [] })),
 					fetchDocs().catch(() => [] as UploadedDoc[]),
 				]);
 				const res = editR.data as LoadResponse;
@@ -558,7 +559,7 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 		const msg = entry.ocrId
 			? `Hapus Pengurus ${label}? Data dan file KTP-nya akan dihapus saat Save.`
 			: `Hapus Pengurus ${label}?`;
-		if (!window.confirm(msg)) return;
+		if (!(await showConfirm(msg))) return;
 		await discardStaging([`${DIR_PREFIX}${uid}`]);
 		setDirectors((prev) => {
 			const next = prev.filter((d) => d.uid !== uid);
@@ -570,7 +571,7 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 	const resetDirector = async (uid: string, label: string) => {
 		const original = originals[uid];
 		if (!original) return;
-		if (!window.confirm(`Batalkan perubahan Pengurus ${label} dan kembalikan ke data awal (data, tabel, dan file)?`)) return;
+		if (!(await showConfirm(`Batalkan perubahan Pengurus ${label} dan kembalikan ke data awal (data, tabel, dan file)?`))) return;
 		await discardStaging([`${DIR_PREFIX}${uid}`]);
 		patchDirector(uid, { ...original, uid });
 		setErrors((prev) => {
@@ -644,7 +645,7 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 		if (!entry) return;
 		const ext = (file.name.split('.').pop() || '').toLowerCase();
 		if (!IMAGE_EXTS.has(ext)) {
-			alert('File KTP harus berupa gambar (PNG/JPG) agar bisa dibaca OCR.');
+			showAlert('File KTP harus berupa gambar (PNG/JPG) agar bisa dibaca OCR.', { variant: "warning" });
 			return;
 		}
 		setScanningUid(uid);
@@ -657,11 +658,11 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 				headers: { 'Content-Type': 'multipart/form-data' },
 			})).data;
 			if (quality?.status !== 'SUCCESS' || quality?.reason !== 'File successfully read.') {
-				alert(quality?.reason || 'Document checking failed, please change the document!');
+				showAlert(quality?.reason || 'Document checking failed, please change the document!', { variant: "error" });
 				return;
 			}
 			if (quality.qualities?.blur?.value !== false || quality.qualities?.document?.value !== 'ktp') {
-				alert('Document checking failed, please change the document!');
+				showAlert('Document checking failed, please change the document!', { variant: "error" });
 				return;
 			}
 
@@ -671,14 +672,14 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 			of.append('apless', apless);
 			of.append('customer_type', 'PT');
 			of.append('prechecking_id', precheckingId);
-			of.append('check_for', data?.check_for === 'G' ? 'G' : 'C');
+			of.append('check_for', 'G');
 			of.append('repeat_order', '0');
-			of.append('ocr_for', data?.check_for === 'G' ? 'G' : 'P');
+			of.append('ocr_for', 'G');
 			const result = (await api.post('/Prechecking/OCR/scanOCRCustomer', of, {
 				headers: { 'Content-Type': 'multipart/form-data' },
 			})).data;
 			if (result?.status !== 'SUCCESS' || result?.reason !== 'File successfully read.') {
-				alert(result?.reason || 'OCR gagal. Silakan coba lagi.');
+				showAlert(result?.reason || 'OCR gagal. Silakan coba lagi.', { variant: "error" });
 				return;
 			}
 
@@ -687,11 +688,11 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 			const typedNik = NIK_RE.test(entry.values.id_card_no) ? entry.values.id_card_no : '';
 			const expected = entry.lockedNik || typedNik;
 			if (expected && ocrNik !== expected) {
-				alert('NIK tidak sama');
+				showAlert('NIK tidak sama', { variant: "warning" });
 				return;
 			}
 			if (directors.some((d) => d.uid !== uid && d.values.id_card_no === ocrNik)) {
-				alert('NIK ini sudah dipakai pengurus lain.');
+				showAlert('NIK ini sudah dipakai pengurus lain.', { variant: "warning" });
 				return;
 			}
 
@@ -734,7 +735,7 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 				lookupMeta: null,
 			}));
 		} catch (e: any) {
-			alert(e.response?.data?.message ?? 'Error, data cannot be sent!');
+			showAlert(e.response?.data?.message ?? 'Error, data cannot be sent!', { variant: "error" });
 		} finally {
 			setScanningUid(null);
 		}
@@ -745,7 +746,7 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 		if (!d) return;
 		const missing = FIELD_ROWS.filter((f) => f.dukcapil && !d.values[f.key].trim()).map((f) => f.label);
 		if (missing.length) {
-			alert(`Lengkapi data sebelum verifikasi Dukcapil:\n${missing.join(', ')}`);
+			alertFillField(`Lengkapi data sebelum verifikasi Dukcapil:\n${missing.join(', ')}`);
 			return;
 		}
 		setVerifyingUid(uid);
@@ -772,7 +773,7 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 			});
 			const r = res.data?.result;
 			if (!r || typeof r !== 'object') {
-				alert(res.data?.reason || res.data?.message || 'Verifikasi Dukcapil gagal.');
+				showAlert(res.data?.reason || res.data?.message || 'Verifikasi Dukcapil gagal.', { variant: "error" });
 				return;
 			}
 			const raw: Record<string, unknown> = {
@@ -791,7 +792,7 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 				},
 			});
 		} catch (e: any) {
-			alert(e.response?.data?.message ?? 'Error: verification failed');
+			showAlert(e.response?.data?.message ?? 'Error: verification failed', { variant: "error" });
 		} finally {
 			setVerifyingUid(null);
 		}
@@ -810,7 +811,7 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 		const msg = w.ocrId
 			? `Hapus Pengurus WNA #${idx + 1}? Data dan file-nya akan dihapus saat Save.`
 			: `Hapus Pengurus WNA #${idx + 1}?`;
-		if (!window.confirm(msg)) return;
+		if (!(await showConfirm(msg))) return;
 		await discardStaging([`${WNA_PREFIX}${uid}`]);
 		setWnaBoard((prev) => prev.filter((x) => x.uid !== uid));
 	};
@@ -828,7 +829,7 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 		const msg = x.ocrId
 			? `Hapus Shareholder #${idx + 1}? Data dan file-nya akan dihapus saat Save.`
 			: `Hapus Shareholder #${idx + 1}?`;
-		if (!window.confirm(msg)) return;
+		if (!(await showConfirm(msg))) return;
 		await discardStaging([`${SH_PREFIX}${uid}`]);
 		setShareholders((prev) => prev.filter((y) => y.uid !== uid));
 	};
@@ -915,20 +916,20 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 		if (Object.keys(e).length) {
 			const firstDir = Object.keys(e).map((k) => /^director_(\d+)_/.exec(k)).find(Boolean);
 			if (firstDir) setActiveUid(directors[Number(firstDir[1])].uid);
-			alert(Object.values(e).join('\n'));
+			alertFillField(Object.values(e).join('\n'), { align: Object.keys(e).length > 1 ? "left" : "center" });
 			return;
 		}
 		const formUnchanged =
 			buildComparable(corpName, corpAddress, notes, isCarro, directors, wnaBoard, shareholders, stagedTypes) === baseline;
 		const docsChanged = docsSignature(docs) !== docsBaseline;
 		if (formUnchanged && !docsChanged) {
-			alert('No data changes.');
+			showAlert('No data changes.', { variant: "info" });
 			return;
 		}
 
 		setSaving(true);
 		try {
-			const res = await api.post('/Prechecking/EditPT/update-corporate', {
+			const res = await api.post('/CAM/Prechecking/update-guarantor-corporate', {
 				apless,
 				prechecking_id: precheckingId,
 				corp_name: corpName.trim(),
@@ -966,23 +967,23 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 			});
 			if (res.data?.success && res.data?.no_changes) {
 				if (docsChanged) {
-					alert('Data updated successfully.');
+					await showAlert('Data updated successfully.', { variant: "success" });
 					navigate(CANCEL_PATH);
 					return;
 				}
-				alert('No data changes.');
+				showAlert('No data changes.', { variant: "info" });
 				return;
 			}
 			if (res.data?.success) {
-				alert('Data updated successfully.');
+				await showAlert('Data updated successfully.', { variant: "success" });
 				navigate(CANCEL_PATH);
 				return;
 			}
 			setErrors(res.data?.errors || {});
-			alert(res.data?.message || 'Save failed.');
+			showAlert(res.data?.message || 'Save failed.', { variant: "error" });
 		} catch (err: any) {
 			if (err.response?.data?.errors) setErrors(err.response.data.errors);
-			alert(err.response?.data?.message ?? 'Failed to save. Please try again.');
+			showAlert(err.response?.data?.message ?? 'Failed to save. Please try again.', { variant: "error" });
 		} finally {
 			setSaving(false);
 		}
@@ -1012,7 +1013,6 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 	}
 
 	const fieldErr = (key: string) => (errors[key] ? <p className="field-err">{errors[key]}</p> : null);
-	const isGuarantor = data.check_for === 'G';
 
 	return (
 		<div style={{ minHeight: '100vh', background: 'var(--bg)', fontFamily: 'var(--font)' }}>
@@ -1021,8 +1021,8 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 			<div className="page-wrap">
 				<div className="hdr">
 					<div>
-						<div className="hdr-title">Edit Prechecking Data</div>
-						<div className="hdr-sub">Corporate {isGuarantor ? 'Guarantor' : 'Customer'} (PT) · {data.apless}</div>
+						<div className="hdr-title">Edit Guarantor Prechecking Data</div>
+						<div className="hdr-sub">Corporate Guarantor (PT) · {data.apless}</div>
 					</div>
 					<div style={{ display: 'flex', alignItems: 'center', gap: 12, position: 'relative', zIndex: 1 }}>
 						<div className="hdr-badge">
@@ -1057,7 +1057,7 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 					<div className="form-grid" style={{ marginBottom: 24 }}>
 						<div className="form-field">
 							<label className="form-label">Checking For</label>
-							<input readOnly value={isGuarantor ? 'Guarantor' : 'Customer'} className="form-input is-readonly" />
+							<input readOnly value="Guarantor" className="form-input is-readonly" />
 						</div>
 						<div className="form-field">
 							<label className="form-label">Type</label>
@@ -1097,8 +1097,8 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 						</div>
 						<div className="form-field full">
 							<label className="form-label">NPWP</label>
-							<FileInput multiple label="Upload NPWP" onFileChange={(f) => uploadFile(f, 'corp-npwp')} uploading={uploadingDocs.has('corp-npwp')} />
-							<DocList docs={docsOf('corp-npwp')} onDelete={handleDeleteDoc} deletingDocs={deletingDocs} onPreview={handlePreview} previewLoadingId={previewLoadingId} />
+							<FileInput multiple label="Upload NPWP" onFileChange={(f) => uploadFile(f, 'corp-guarantor-npwp')} uploading={uploadingDocs.has('corp-guarantor-npwp')} />
+							<DocList docs={docsOf('corp-guarantor-npwp')} onDelete={handleDeleteDoc} deletingDocs={deletingDocs} onPreview={handlePreview} previewLoadingId={previewLoadingId} />
 						</div>
 					</div>
 
@@ -1444,10 +1444,10 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 					<div className="section-label"><span className="dot" />Supporting Documents<hr /></div>
 					<div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginBottom: 24 }}>
 						{[
-							{ label: 'Akta Pendirian', type: 'corp-akta' },
-							{ label: 'SK Kemenkumham Akta Pendirian', type: 'corp-sk-akta' },
-							{ label: 'Akta Perubahan Terakhir', type: 'corp-akta-terakhir' },
-							{ label: 'SK Kemenkumham atas Akta Perubahan Terakhir', type: 'corp-sk-akta-terakhir' },
+							{ label: 'Akta Pendirian', type: 'corp-guarantor-akta' },
+							{ label: 'SK Kemenkumham Akta Pendirian', type: 'corp-guarantor-sk-akta' },
+							{ label: 'Akta Perubahan Terakhir', type: 'corp-guarantor-akta-terakhir' },
+							{ label: 'SK Kemenkumham atas Akta Perubahan Terakhir', type: 'corp-guarantor-sk-akta-terakhir' },
 						].map((doc) => (
 							<div className="form-field" key={doc.type}>
 								<label className="form-label">{doc.label}</label>
@@ -1518,4 +1518,4 @@ const EditPrecheckingCorporatePage: React.FC = () => {
 	);
 };
 
-export default EditPrecheckingCorporatePage;
+export default EditPrecheckingGuarantorCorporatePage;

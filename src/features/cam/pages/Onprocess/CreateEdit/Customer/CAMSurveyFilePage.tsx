@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState, forwardRef, useImperativeHandle } from "react";
 import { useQuery } from '@tanstack/react-query';
 import api from '@/shared/api/axiosInstance';
+import { showAlert, showConfirm } from '@/helpers/AlertDialog';
 import CKEditorNotes from '@/features/cam/components/CKEditorNotes';
 import { isImageFile } from '@/shared/constants/DefaultValue';
 
@@ -353,13 +354,13 @@ const CAMSurveyFilePage = forwardRef<CamTabHandle, CAMSurveyFilePageProps>(funct
 	};
 
 	const handleDeleteFile = async (type: SurveyType, id: number) => {
-		if (!window.confirm("Are you sure to delete this record?")) return;
+		if (!(await showConfirm("Are you sure to delete this record?"))) return;
 		setDeletingFileId(id);
 		try {
 			await api.delete("/CAM/EditIndex/survey-file", { params: { apless, applno: applNo, id } });
 			setSections(prev => ({ ...prev, [type]: { ...prev[type], files: prev[type].files.filter(f => f.id !== id) } }));
 		} catch {
-			alert("Delete failed. Please try again.");
+			showAlert("Delete failed. Please try again.", { variant: "error" });
 		} finally {
 			setDeletingFileId(null);
 		}
@@ -378,10 +379,10 @@ const CAMSurveyFilePage = forwardRef<CamTabHandle, CAMSurveyFilePageProps>(funct
 			if (res.data.success) {
 				onSaved({ apless, applno: applNo });
 			} else {
-				alert(res.data.message || "Please upload Survey File.");
+				showAlert(res.data.message || "Please upload Survey File.", { variant: "warning" });
 			}
 		} catch {
-			alert("Save failed. Please try again.");
+			showAlert("Save failed. Please try again.", { variant: "error" });
 		} finally {
 			setSavingNext(false);
 		}

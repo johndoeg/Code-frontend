@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import api from '@/shared/api/axiosInstance';
+import { alertFillField, showAlert } from '@/helpers/AlertDialog';
 import Pagination from '@/helpers/Pagination';
 import { DEFAULT_PAGE_LIMIT } from '@/shared/constants/DefaultValue';
 import { esc } from '@/shared/utils/helpers';
@@ -38,7 +39,7 @@ const GroupReportPage: React.FC = () => {
 
 	const handlePreview = async () => {
 		if (!grpname.trim()) {
-			alert("Please fill the Group Name field.");
+			alertFillField("Please fill the Group Name field.");
 			return;
 		}
 		setLoading(true);
@@ -80,7 +81,7 @@ const GroupReportPage: React.FC = () => {
 	};
 
 	const handlePrint = async () => {
-		if (!previewed) { alert("Please run Preview first."); return; }
+		if (!previewed) { showAlert("Please run Preview first.", { variant: "warning" }); return; }
 		try {
 			const data = await fetchExportData();
 			const totalOuts = data.reduce((s, r) => s + r.OUTS_TOTAL, 0);
@@ -136,12 +137,12 @@ const GroupReportPage: React.FC = () => {
             `);
 			win.document.close();
 		} catch {
-			alert("Print failed. Please try again.");
+			showAlert("Print failed. Please try again.", { variant: "error" });
 		}
 	};
 
 	const handleExportExcel = async () => {
-		if (!previewed) { alert("Please run Preview first."); return; }
+		if (!previewed) { showAlert("Please run Preview first.", { variant: "warning" }); return; }
 		setExporting(true);
 		try {
 			const data = await fetchExportData();
@@ -169,7 +170,7 @@ const GroupReportPage: React.FC = () => {
 			XLSX.utils.book_append_sheet(wb, ws, "Group Report");
 			XLSX.writeFile(wb, `group_report_${appliedGrpname}.xlsx`);
 		} catch {
-			alert("Export failed. Please try again.");
+			showAlert("Export failed. Please try again.", { variant: "error" });
 		} finally {
 			setExporting(false);
 		}

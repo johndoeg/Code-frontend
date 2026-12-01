@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import api from '@/shared/api/axiosInstance';
+import { alertFillField, showAlert } from '@/helpers/AlertDialog';
 
 interface InsuranceRow {
 	appl_no: string;
@@ -41,7 +42,7 @@ const EditInsurancePage: React.FC = () => {
 
 	const handleSearch = async () => {
 		if (!camNo.trim().length) {
-			alert('Please type CAM No. first');
+			alertFillField('Please type CAM No. first');
 			return;
 		}
 		if (camNo.trim().length < 11) {
@@ -56,17 +57,17 @@ const EditInsurancePage: React.FC = () => {
 			const data = res.data;
 
 			if (data.status === 'approved') {
-				alert('CAM already final approved');
+				showAlert('CAM already final approved', { variant: "warning" });
 				reset();
 				return;
 			}
 			if (data.status === 'error') {
-				alert(data.message || 'Error in query execution while checking CAM status');
+				showAlert(data.message || 'Error in query execution while checking CAM status', { variant: "error" });
 				reset();
 				return;
 			}
 			if (data.status === 'not_found' || !data.rows || data.rows.length === 0) {
-				alert('Data Not Found!');
+				showAlert('Data Not Found!', { variant: "warning" });
 				setRows([]);
 				setLoaded(false);
 				return;
@@ -79,7 +80,7 @@ const EditInsurancePage: React.FC = () => {
 			setLoaded(true);
 		} catch (err) {
 			console.error('Insurance search error:', err);
-			alert('Error in query execution while checking CAM status');
+			showAlert('Error in query execution while checking CAM status', { variant: "error" });
 		} finally {
 			setSearching(false);
 		}
@@ -113,14 +114,14 @@ const EditInsurancePage: React.FC = () => {
 		try {
 			const res = await api.post('/CAM/Edit/edit-insurance/save', { rows });
 			if (res.data.success) {
-				alert(res.data.message || 'Data has been updated!');
+				showAlert(res.data.message || 'Data has been updated!', { variant: "success" });
 				reset();
 			} else {
-				alert(res.data.message || 'Save failed.');
+				showAlert(res.data.message || 'Save failed.', { variant: "error" });
 			}
 		} catch (err) {
 			console.error('Insurance save error:', err);
-			alert('Save failed. Please try again.');
+			showAlert('Save failed. Please try again.', { variant: "error" });
 		} finally {
 			setSaving(false);
 		}

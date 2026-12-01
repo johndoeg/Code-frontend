@@ -3,10 +3,13 @@ import { createRoot } from 'react-dom/client';
 
 export type DialogVariant = 'warning' | 'error' | 'success' | 'info';
 
+export type DialogAlign = 'center' | 'left';
+
 export interface AlertOptions {
 	title?: string;
 	variant?: DialogVariant;
 	okText?: string;
+	align?: DialogAlign;
 }
 
 export interface ConfirmOptions extends AlertOptions {
@@ -98,13 +101,14 @@ interface DialogProps {
 	variant: DialogVariant;
 	okText: string;
 	cancelText?: string;
+	align: DialogAlign;
 	theme: ThemeName;
 	onResult: (ok: boolean) => void;
 }
 
 const ANIMATION_MS = 150;
 
-const Dialog: React.FC<DialogProps> = ({ id, message, title, variant, okText, cancelText, theme, onResult }) => {
+const Dialog: React.FC<DialogProps> = ({ id, message, title, variant, okText, cancelText, align, theme, onResult }) => {
 	const [visible, setVisible] = useState(false);
 	const okRef = useRef<HTMLButtonElement>(null);
 	const doneRef = useRef(false);
@@ -156,7 +160,7 @@ const Dialog: React.FC<DialogProps> = ({ id, message, title, variant, okText, ca
 				</div>
 
 				<h3 id={`${id}-title`} className="mb-2 text-lg font-semibold">{title}</h3>
-				<p id={`${id}-message`} className={`mb-6 whitespace-pre-line text-sm ${palette.message}`}>{message}</p>
+				<p id={`${id}-message`} className={`mb-6 max-h-[60vh] overflow-y-auto whitespace-pre-line break-words text-sm ${align === 'left' ? 'text-left' : ''} ${palette.message}`}>{message}</p>
 
 				<div className={`flex gap-3 ${isConfirm ? '' : 'justify-center'}`}>
 					{isConfirm && (
@@ -211,6 +215,7 @@ export function showAlert(message: string, options: AlertOptions = {}): Promise<
 		variant,
 		title: options.title ?? VARIANTS[variant].title,
 		okText: options.okText ?? 'OK',
+		align: options.align ?? 'center',
 	}).then(() => undefined);
 }
 
@@ -222,6 +227,7 @@ export function showConfirm(message: string, options: ConfirmOptions = {}): Prom
 		title: options.title ?? VARIANTS[variant].title,
 		okText: options.okText ?? 'Yes',
 		cancelText: options.cancelText ?? 'Cancel',
+		align: options.align ?? 'center',
 	});
 }
 

@@ -25,6 +25,7 @@ const SHAREHOLDER_OS_CODE = 'PT01';
 const SHAREHOLDER_STATUS_CODES = ['PR', 'PT'];
 const REASON_LOCKED = '4';
 const REASON_OTHER = '5';
+const MARRIED_CODES = ['M', 'O'];
 const PR_NAME_PATTERN = /^[a-zA-Z., ]*$/;
 
 const optionStyle: React.CSSProperties = { backgroundColor: '#ffffff', color: '#0f172a' };
@@ -156,6 +157,7 @@ const BlackListFormPage: React.FC = () => {
     const [spouseIdCard, setSpouseIdCard] = useState("");
     const [spouseDob, setSpouseDob] = useState<Date | null>(null);
     const [mother, setMother] = useState("");
+    const [maritalStatus, setMaritalStatus] = useState("");
     const [establishmentDate, setEstablishmentDate] = useState<Date | null>(null);
     const [contactPerson, setContactPerson] = useState("");
     const [contactAddress, setContactAddress] = useState("");
@@ -174,6 +176,7 @@ const BlackListFormPage: React.FC = () => {
     const [companyProfiles, setCompanyProfiles] = useState<Option[]>([]);
     const [osTypes, setOsTypes] = useState<Record<string, Option[]>>({});
     const [positions, setPositions] = useState<Record<string, PositionOption[]>>({});
+    const [maritalOptions, setMaritalOptions] = useState<Option[]>([]);
 
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -187,6 +190,7 @@ const BlackListFormPage: React.FC = () => {
     const [dateWarnings, setDateWarnings] = useState<Record<string, string>>({});
 
     const isPR = customerType === 'PR';
+    const isMarried = isPR && MARRIED_CODES.includes(maritalStatus);
     const editable = !isView && !saving;
     const profileLocked = !isView && !isPR && !lesseeCat;
     const gated = !editable || profileLocked;
@@ -213,6 +217,7 @@ const BlackListFormPage: React.FC = () => {
             setCompanyProfiles(o.company_profiles ?? []);
             setOsTypes(o.os_types ?? {});
             setPositions(o.positions ?? {});
+            setMaritalOptions(o.marital_statuses ?? []);
 
             if (!detailRes) {
                 setCreateBy(o.current_user ?? "");
@@ -234,6 +239,7 @@ const BlackListFormPage: React.FC = () => {
             setSpouseIdCard(d.spouse_idcard ?? "");
             setSpouseDob(fromApiDate(d.spouse_dob));
             setMother(d.mother ?? "");
+            setMaritalStatus(d.spouse_name || d.spouse_idcard || d.spouse_dob ? "M" : "");
             setEstablishmentDate(fromApiDate(d.establishment_date));
             setContactPerson(d.contact_person ?? "");
             setContactAddress(d.contact_address ?? "");
@@ -319,6 +325,14 @@ const BlackListFormPage: React.FC = () => {
         );
     };
 
+    const changeMaritalStatus = (value: string) => {
+        setMaritalStatus(value);
+        if (MARRIED_CODES.includes(value)) return;
+        setSpouseIdWarning("");
+        setSpouseDobWarning("");
+        setDateWarnings((w) => ({ ...w, spouse_dob: "" }));
+    };
+
     const resetTypeFields: Partial<Member> = { os_code: "", position: "", position_other: "", shareholder_status: "", npwp: "" };
 
     const changeLesseeCat = (value: string) => {
@@ -362,15 +376,27 @@ const BlackListFormPage: React.FC = () => {
         if (!name.trim()) errs.push("Name must not empty");
         else if (isPR && !PR_NAME_PATTERN.test(name.trim())) errs.push("Name only allows letters, dot, comma and space");
         if (!address.trim()) errs.push("Address must not empty");
-        if (!isPR && !lesseeCat) errs.push("Company Profile must not empty");
-        if (!isPR && npwpParts.some((p) => !p)) errs.push("NPWP must not empty");
+        if (isPR) {
+            if (!dob) errs.push("Date of Birth must not empty");
+            if (!mother.trim()) errs.push("Mother's Maiden Name must not empty");
+            if (!maritalStatus) errs.push("Marital Status must not empty");
+            if (isMarried) {
+                if (!spouseName.trim()) errs.push("Spouse Name must not empty");
+                if (!spouseIdCard.trim()) errs.push("Spouse ID Card No. must not empty");
+                if (!spouseDob) errs.push("Spouse Date of Birth must not empty");
+            }
+        } else {
+            if (!lesseeCat) errs.push("Company Profile must not empty");
+            if (npwpParts.some((p) => !p)) errs.push("NPWP must not empty");
+            if (!establishmentDate) errs.push("Establishment Date must not empty");
+        }
         if (!reasonCategory) errs.push("Reason Category must not empty");
         if (reasonCategory === REASON_OTHER && !reasonOther.trim()) errs.push("Reason Other must not empty");
 
         const limit = endOfToday();
         const mainDate = isPR ? dob : establishmentDate;
         if (mainDate && mainDate > limit) errs.push("DOB / Establishment Date not valid");
-        if (isPR && spouseDob && spouseDob > limit) errs.push("Spouse Date of Birth not valid");
+        if (isMarried && spouseDob && spouseDob > limit) errs.push("Spouse Date of Birth not valid");
 
         if (!isPR) {
             const allowed = typeOptions.map((t) => t.value);
@@ -403,10 +429,11 @@ const BlackListFormPage: React.FC = () => {
         npwp: npwpParts.join(""),
         id_card: isPR ? idCard.trim() : "",
         dob: isPR ? toApiDate(dob) : "",
-        spouse_name: isPR ? spouseName.trim() : "",
-        spouse_idcard: isPR ? spouseIdCard.trim() : "",
-        spouse_dob: isPR ? toApiDate(spouseDob) : "",
+        spouse_name: isMarried ? spouseName.trim() : "",
+        spouse_idcard: isMarried ? spouseIdCard.trim() : "",
+        spouse_dob: isMarried ? toApiDate(spouseDob) : "",
         mother: isPR ? mother.trim() : "",
+        marital_status: isPR ? maritalStatus : "",
         establishment_date: isPR ? "" : toApiDate(establishmentDate),
         contact_person: isPR ? "" : contactPerson.trim(),
         contact_address: isPR ? "" : contactAddress.trim(),
@@ -569,7 +596,7 @@ const BlackListFormPage: React.FC = () => {
                             )}
 
                             <Field label="Name" required>
-                                <input type="text" value={name} maxLength={200} disabled={gated}
+                                <input type="text" value={name} maxLength={100} disabled={gated}
                                     onChange={(e) => setName(e.target.value)} className={inputCls} />
                             </Field>
 
@@ -579,20 +606,20 @@ const BlackListFormPage: React.FC = () => {
                             </Field>
 
                             <Field label="Phone">
-                                <input type="text" inputMode="numeric" value={phone} disabled={gated}
+                                <input type="text" inputMode="numeric" value={phone} maxLength={60} disabled={gated}
                                     onChange={(e) => setPhone(digitsOnly(e.target.value))} className={inputCls} />
                             </Field>
 
                             {isPR ? (
                                 <>
                                     <Field label="ID Card No." required>
-                                        <input type="text" inputMode="numeric" value={idCard} maxLength={40} disabled={!editable}
+                                        <input type="text" inputMode="numeric" value={idCard} maxLength={30} disabled={!editable}
                                             onChange={(e) => { setIdCard(digitsOnly(e.target.value)); setIdCardWarning(""); }}
                                             onBlur={checkIdCard} className={inputCls} />
                                         <Warning text={idCardWarning} />
                                     </Field>
 
-                                    <Field label="Date of Birth">
+                                    <Field label="Date of Birth" required>
                                         {renderDate("dob", dob, setDob, !editable)}
                                     </Field>
 
@@ -603,30 +630,44 @@ const BlackListFormPage: React.FC = () => {
                                         <Warning text={npwpWarning} />
                                     </Field>
 
-                                    <Field label="Spouse Name">
-                                        <input type="text" value={spouseName} maxLength={200} disabled={!editable}
-                                            onChange={(e) => { setSpouseName(e.target.value); setSpouseDobWarning(""); }}
-                                            onBlur={() => checkSpouseDob(spouseName, spouseDob)} className={inputCls} />
+                                    <Field label="Marital Status" required>
+                                        <select value={maritalStatus} disabled={!editable} style={selectStyle}
+                                            onChange={(e) => changeMaritalStatus(e.target.value)} className={selectCls}>
+                                            <option value="" style={optionStyle}>Select</option>
+                                            {maritalOptions.map((m) => (
+                                                <option key={m.value} value={m.value} style={optionStyle}>{m.label}</option>
+                                            ))}
+                                        </select>
                                     </Field>
 
-                                    <Field label="Spouse ID Card No.">
-                                        <input type="text" inputMode="numeric" value={spouseIdCard} maxLength={30} disabled={!editable}
-                                            onChange={(e) => { setSpouseIdCard(digitsOnly(e.target.value)); setSpouseIdWarning(""); }}
-                                            onBlur={checkSpouseIdCard} className={inputCls} />
-                                        <Warning text={spouseIdWarning} />
-                                    </Field>
+                                    {isMarried && (
+                                        <>
+                                            <Field label="Spouse Name" required>
+                                                <input type="text" value={spouseName} maxLength={100} disabled={!editable}
+                                                    onChange={(e) => { setSpouseName(e.target.value); setSpouseDobWarning(""); }}
+                                                    onBlur={() => checkSpouseDob(spouseName, spouseDob)} className={inputCls} />
+                                            </Field>
 
-                                    <Field label="Spouse Date of Birth">
-                                        {renderDate("spouse_dob", spouseDob, (d) => {
-                                            setSpouseDob(d);
-                                            setSpouseDobWarning("");
-                                            checkSpouseDob(spouseName, d);
-                                        }, !editable)}
-                                        <Warning text={spouseDobWarning} />
-                                    </Field>
+                                            <Field label="Spouse ID Card No." required>
+                                                <input type="text" inputMode="numeric" value={spouseIdCard} maxLength={30} disabled={!editable}
+                                                    onChange={(e) => { setSpouseIdCard(digitsOnly(e.target.value)); setSpouseIdWarning(""); }}
+                                                    onBlur={checkSpouseIdCard} className={inputCls} />
+                                                <Warning text={spouseIdWarning} />
+                                            </Field>
 
-                                    <Field label="Mother's Maiden Name">
-                                        <input type="text" value={mother} maxLength={200} disabled={!editable}
+                                            <Field label="Spouse Date of Birth" required>
+                                                {renderDate("spouse_dob", spouseDob, (d) => {
+                                                    setSpouseDob(d);
+                                                    setSpouseDobWarning("");
+                                                    checkSpouseDob(spouseName, d);
+                                                }, !editable)}
+                                                <Warning text={spouseDobWarning} />
+                                            </Field>
+                                        </>
+                                    )}
+
+                                    <Field label="Mother's Maiden Name" required>
+                                        <input type="text" value={mother} maxLength={50} disabled={!editable}
                                             onChange={(e) => setMother(e.target.value)} className={inputCls} />
                                     </Field>
                                 </>
@@ -639,14 +680,14 @@ const BlackListFormPage: React.FC = () => {
                                         <Warning text={npwpWarning} />
                                     </Field>
 
-                                    <Field label="Establishment Date">
+                                    <Field label="Establishment Date" required>
                                         {renderDate("establishment_date", establishmentDate, setEstablishmentDate, gated)}
                                     </Field>
 
                                     <p className="text-sm font-semibold underline text-[var(--app-text)] pt-2">Contact person</p>
 
                                     <Field label="Name">
-                                        <input type="text" value={contactPerson} maxLength={200} disabled={gated}
+                                        <input type="text" value={contactPerson} maxLength={100} disabled={gated}
                                             onChange={(e) => setContactPerson(e.target.value)} className={inputCls} />
                                     </Field>
 
@@ -685,13 +726,13 @@ const BlackListFormPage: React.FC = () => {
 
                             {reasonCategory === REASON_OTHER && (
                                 <Field label="Reason Other" required>
-                                    <textarea value={reasonOther} rows={2} disabled={gated}
+                                    <textarea value={reasonOther} rows={2} maxLength={500} disabled={gated}
                                         onChange={(e) => setReasonOther(e.target.value)} className={`${inputCls} resize-none`} />
                                 </Field>
                             )}
 
                             <Field label="Remark">
-                                <textarea value={remark} rows={2} disabled={gated}
+                                <textarea value={remark} rows={2} maxLength={5000} disabled={gated}
                                     onChange={(e) => setRemark(e.target.value)} className={`${inputCls} resize-none`} />
                             </Field>
 

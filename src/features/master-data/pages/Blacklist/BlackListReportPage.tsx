@@ -34,7 +34,6 @@ interface BlacklistRow {
 	create_date: string;
 	status: 'Active' | 'Deleted';
 	delete_by: string;
-	attachment: string | null;
 	lessee_type: string;
 }
 
@@ -191,9 +190,9 @@ const BlacklistReportPage: React.FC = () => {
 		<table className="w-full text-sm border-collapse">
 			<colgroup>
 				<col style={{ width: '4%' }} />
-				<col style={{ width: '12%' }} />
+				<col style={{ width: '15%' }} />
 				<col style={{ width: '9%' }} />
-				<col style={{ width: '16%' }} />
+				<col style={{ width: '20%' }} />
 				<col style={{ width: '8%' }} />
 				<col style={{ width: '9%' }} />
 				<col style={{ width: '8%' }} />
@@ -201,12 +200,11 @@ const BlacklistReportPage: React.FC = () => {
 				<col style={{ width: '7%' }} />
 				<col style={{ width: '6%' }} />
 				<col style={{ width: '7%' }} />
-				<col style={{ width: '7%' }} />
 			</colgroup>
 			<thead>
 				<tr className="bg-[var(--app-surface-alt)] text-[var(--app-text)]">
-					{['No', 'Customer Name', 'Customer Number', 'Address', 'No Identitas', 'Phone', 'Reason',
-						'Create By', 'Create Date', 'Status', 'Delete By', 'Attachment'].map((h) => (
+					{['No', 'Customer Name', 'Customer Number', 'Address', 'ID Card', 'Phone', 'Reason',
+						'Create By', 'Create Date', 'Status', 'Delete By'].map((h) => (
 						<th key={h} className="border border-[var(--app-border)] px-2 py-2 whitespace-nowrap">{h}</th>
 					))}
 				</tr>
@@ -214,7 +212,7 @@ const BlacklistReportPage: React.FC = () => {
 			<tbody>
 				{rows.length === 0 ? (
 					<tr>
-						<td colSpan={12} className="border border-[var(--app-border)] px-2 py-4 text-center text-red-600 font-medium">
+						<td colSpan={11} className="border border-[var(--app-border)] px-2 py-4 text-center text-red-600 font-medium">
 							Data Not Found
 						</td>
 					</tr>
@@ -245,7 +243,6 @@ const BlacklistReportPage: React.FC = () => {
 								</span>
 							</td>
 							<td className="border border-[var(--app-border)] px-2 py-1 text-center">{row.delete_by}</td>
-							<td className="border border-[var(--app-border)] px-2 py-1">{row.attachment ?? '-'}</td>
 						</tr>
 					))
 				)}

@@ -3,8 +3,10 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import api from '@/shared/api/axiosInstance';
 import Pagination from '@/helpers/Pagination';
 import { DEFAULT_PAGE_LIMIT } from '@/shared/constants/DefaultValue';
+import { useAuth } from '@/shared/contexts/AuthContext';
 
 type CustomerType = "PR" | "PT";
+type RowAction = "edit" | "view" | null;
 
 interface BlacklistRow {
 	no: number;
@@ -16,6 +18,7 @@ interface BlacklistRow {
 }
 
 const DEFAULT_SEARCH_BY = "1";
+const ENTRY_RIGHTS = new Set(["9", "3"]);
 
 const optionStyle: React.CSSProperties = { backgroundColor: '#ffffff', color: '#0f172a' };
 const selectStyle: React.CSSProperties = { colorScheme: 'light' };
@@ -82,6 +85,9 @@ const BlackListEntryPage: React.FC = () => {
 	const navigate = useNavigate();
 	const [searchParams] = useSearchParams();
 	const menuId = searchParams.get("menu_id") ?? "";
+	const { user } = useAuth();
+	const accessLevel = String(user?.accesslevel ?? "").trim().toUpperCase();
+	const [akses, setAkses] = useState("");
 
 	const [rows, setRows] = useState<BlacklistRow[]>([]);
 	const [total, setTotal] = useState(0);
@@ -110,6 +116,7 @@ const BlackListEntryPage: React.FC = () => {
 			});
 			setRows(data.rows || []);
 			setTotal(data.total || 0);
+			setAkses(String(data.akses ?? "").trim());
 		} catch {
 			setListErrors(["Failed to load blacklist data. Please try again."]);
 		} finally {
@@ -144,8 +151,17 @@ const BlackListEntryPage: React.FC = () => {
 		navigate(`/blacklist/new${menuQuery ? `?${menuQuery}` : ""}`);
 	};
 
-	const goToDetail = (row: BlacklistRow) => {
-		const mode = row.apless ? "view" : "edit";
+	const canAdd = ENTRY_RIGHTS.has(akses);
+
+	const rowAction = (row: BlacklistRow): RowAction => {
+		const linked = !!row.apless;
+		if (akses === "9" && accessLevel !== "CMO") return linked ? null : "edit";
+		if (akses === "3") return linked ? "view" : "edit";
+		if (akses === "7") return null;
+		return "view";
+	};
+
+	const goToDetail = (row: BlacklistRow, mode: "edit" | "view") => {
 		navigate(`/blacklist/${row.no}?mode=${mode}${menuQuery ? `&${menuQuery}` : ""}`);
 	};
 
@@ -168,15 +184,17 @@ const BlackListEntryPage: React.FC = () => {
 							<span className="bg-red-100 text-red-800 px-3 py-1 rounded-full text-sm font-medium">
 								Total: {total}
 							</span>
-							<button
-								onClick={goToAddNew}
-								className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors"
-							>
-								<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-									<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-								</svg>
-								Add Blacklist
-							</button>
+							{canAdd && (
+								<button
+									onClick={goToAddNew}
+									className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-colors"
+								>
+									<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+										<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+									</svg>
+									Add Blacklist
+								</button>
+							)}
 						</div>
 					</div>
 
@@ -263,7 +281,9 @@ const BlackListEntryPage: React.FC = () => {
 										</td>
 									</tr>
 								) : (
-									rows.map((row, i) => (
+									rows.map((row, i) => {
+										const action = rowAction(row);
+										return (
 										<tr
 											key={row.no}
 											className={`hover:bg-red-50/30 transition-colors ${i % 2 === 0 ? "bg-[var(--app-card)]" : "bg-[var(--app-surface)]/50"}`}
@@ -281,15 +301,18 @@ const BlackListEntryPage: React.FC = () => {
 												<Badge type={row.customer_type} />
 											</td>
 											<td className="py-3 px-4">
-												<button
-													onClick={() => goToDetail(row)}
-													className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-md text-xs font-medium transition-colors"
-												>
-													{row.apless ? "View Detail" : "Edit"}
-												</button>
+												{action && (
+													<button
+														onClick={() => goToDetail(row, action)}
+														className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-md text-xs font-medium transition-colors"
+													>
+														{action === "edit" ? "Edit" : "View Detail"}
+													</button>
+												)}
 											</td>
 										</tr>
-									))
+										);
+									})
 								)}
 							</tbody>
 						</table>

@@ -1,8 +1,9 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import api from '@/shared/api/axiosInstance';
 import Formatter from '@/helpers/Formatter';
 import AsOfDatePicker from '@/shared/components/AsOfDatePickerComponent';
 import { toLocalISO } from '@/shared/utils/helpers';
+import { alertFillField, showAlert } from '@/helpers/AlertDialog';
 
 interface HistoryRow {
 	cd_history_bgiro: string;
@@ -20,13 +21,127 @@ interface HistoryRow {
 	payment_date: string;
 }
 
-type Notice = { type: 'success' | 'error'; text: string } | null;
-
 const thCls = "py-2 px-3 text-xs font-medium text-[var(--app-text)] uppercase tracking-wider border border-[var(--app-border)]";
 const dateFieldClass =
 	'text-[var(--app-text)] [&_label]:!text-[var(--app-text)] [&_input]:!bg-white [&_input]:!text-slate-900 [&_input]:![color-scheme:light]';
 const tdCls = "py-2 px-3 whitespace-nowrap text-sm border border-[var(--app-border)]";
 const errMsg = (e: any, fallback: string) => e?.response?.data?.error || e?.message || fallback;
+const nowTime = () => {
+	const d = new Date();
+	return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
+const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+
+const centerSelected = (list: HTMLDivElement | null) => {
+	const el = list?.querySelector<HTMLElement>('[data-selected="true"]');
+	if (list && el) list.scrollTop = el.offsetTop - list.clientHeight / 2 + el.clientHeight / 2;
+};
+
+const ClockIcon = () => (
+	<svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+		<circle cx="12" cy="12" r="9" strokeWidth="2" />
+		<path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 7v5l3 2" />
+	</svg>
+);
+
+function TimeField({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled?: boolean }) {
+	const [open, setOpen] = useState(false);
+	const wrapRef = useRef<HTMLDivElement>(null);
+	const hourRef = useRef<HTMLDivElement>(null);
+	const minuteRef = useRef<HTMLDivElement>(null);
+	const valid = /^\d{2}:\d{2}$/.test(value);
+	const hh = valid ? value.slice(0, 2) : '';
+	const mm = valid ? value.slice(3, 5) : '';
+
+	useEffect(() => {
+		if (!open) return;
+		const onDown = (e: MouseEvent) => {
+			if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+		};
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); }
+		};
+		document.addEventListener('mousedown', onDown);
+		document.addEventListener('keydown', onKey, true);
+		centerSelected(hourRef.current);
+		centerSelected(minuteRef.current);
+		return () => {
+			document.removeEventListener('mousedown', onDown);
+			document.removeEventListener('keydown', onKey, true);
+		};
+	}, [open]);
+
+	const cellCls = (selected: boolean) =>
+		`w-full rounded-md py-1.5 text-sm font-mono tabular-nums transition-colors ${selected
+			? 'bg-blue-600 text-white font-semibold'
+			: 'text-[var(--app-text)] hover:bg-[var(--app-surface-alt)]'}`;
+
+	return (
+		<div ref={wrapRef} className="relative">
+			<button
+				type="button"
+				disabled={disabled}
+				onClick={() => setOpen(o => !o)}
+				aria-haspopup="dialog"
+				aria-expanded={open}
+				aria-label="Payment Time"
+				className={`flex w-36 items-center justify-between gap-2 rounded-md border bg-white px-3 py-2 text-slate-900 outline-none transition
+				           focus:ring-2 focus:ring-blue-500 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500
+				           ${open ? 'border-blue-500 ring-2 ring-blue-500' : 'border-[var(--app-border)]'}`}
+			>
+				<span className="font-mono text-sm tabular-nums tracking-wide">{hh || '--'} : {mm || '--'}</span>
+				<span className="text-slate-500"><ClockIcon /></span>
+			</button>
+
+			{open && (
+				<div role="dialog" aria-label="Choose time"
+					className="absolute right-0 z-30 mt-2 w-60 rounded-xl border border-[var(--app-border)] bg-[var(--app-card)] p-3 shadow-2xl">
+					<div className="mb-2 text-center font-mono text-2xl font-semibold tabular-nums text-[var(--app-text)]">
+						{hh || '--'}<span className="mx-1 text-[var(--app-muted)]">:</span>{mm || '--'}
+					</div>
+					<div className="grid grid-cols-2 gap-2">
+						<div>
+							<div className="mb-1 text-center text-[11px] font-semibold uppercase tracking-wider text-[var(--app-muted)]">Hour</div>
+							<div ref={hourRef} className="relative h-44 overflow-y-auto rounded-lg border border-[var(--app-border)] bg-[var(--app-surface)] p-1">
+								{HOURS.map(h => (
+									<button key={h} type="button" data-selected={h === hh}
+										onClick={() => onChange(`${h}:${mm || '00'}`)}
+										className={cellCls(h === hh)}>
+										{h}
+									</button>
+								))}
+							</div>
+						</div>
+						<div>
+							<div className="mb-1 text-center text-[11px] font-semibold uppercase tracking-wider text-[var(--app-muted)]">Minute</div>
+							<div ref={minuteRef} className="relative h-44 overflow-y-auto rounded-lg border border-[var(--app-border)] bg-[var(--app-surface)] p-1">
+								{MINUTES.map(m => (
+									<button key={m} type="button" data-selected={m === mm}
+										onClick={() => { onChange(`${hh || '00'}:${m}`); setOpen(false); }}
+										className={cellCls(m === mm)}>
+										{m}
+									</button>
+								))}
+							</div>
+						</div>
+					</div>
+					<div className="mt-3 flex items-center justify-between border-t border-[var(--app-border)] pt-2">
+						<button type="button" onClick={() => { onChange(nowTime()); setOpen(false); }}
+							className="rounded-md px-3 py-1 text-sm font-medium text-blue-600 hover:bg-blue-500/10">
+							Now
+						</button>
+						<button type="button" onClick={() => setOpen(false)}
+							className="rounded-md bg-blue-600 px-3 py-1 text-sm font-semibold text-white hover:bg-blue-700">
+							Done
+						</button>
+					</div>
+				</div>
+			)}
+		</div>
+	);
+}
 
 const SettleEspayPage: React.FC = () => {
 	const [idInput, setIdInput] = useState('');
@@ -34,16 +149,15 @@ const SettleEspayPage: React.FC = () => {
 	const [rows, setRows] = useState<HistoryRow[]>([]);
 	const [searched, setSearched] = useState(false);
 	const [loading, setLoading] = useState(false);
-	const [notice, setNotice] = useState<Notice>(null);
 
 	const [confirmDelete, setConfirmDelete] = useState(false);
 	const [deleting, setDeleting] = useState(false);
 
 	const [updateOpen, setUpdateOpen] = useState(false);
 	const [payDate, setPayDate] = useState<Date>(new Date());
+	const [payTime, setPayTime] = useState(nowTime());
 	const [debitFrom, setDebitFrom] = useState('');
 	const [updating, setUpdating] = useState(false);
-	const [updateError, setUpdateError] = useState('');
 
 	const load = useCallback(async (id: string) => {
 		setLoading(true);
@@ -56,7 +170,7 @@ const SettleEspayPage: React.FC = () => {
 		} catch (e: any) {
 			setRows([]);
 			setSearched(false);
-			setNotice({ type: 'error', text: errMsg(e, 'Failed to load data') });
+			showAlert(errMsg(e, 'Failed to load data'), { variant: 'error' });
 			return false;
 		} finally {
 			setLoading(false);
@@ -66,10 +180,9 @@ const SettleEspayPage: React.FC = () => {
 	const handleSearch = async () => {
 		const id = idInput.trim();
 		if (!id) {
-			setNotice({ type: 'error', text: 'Please enter ID Transaksi ESPAY' });
+			alertFillField('Please enter ID Transaksi ESPAY');
 			return;
 		}
-		setNotice(null);
 		await load(id);
 	};
 
@@ -79,10 +192,10 @@ const SettleEspayPage: React.FC = () => {
 			const res = await api.post('/SettleEspay/delete', { id_trans: appliedId });
 			setConfirmDelete(false);
 			await load(appliedId);
-			setNotice({ type: 'success', text: `${res.data?.message ?? 'DELETE SUCCESSFUL'} (${res.data?.deleted ?? 0} row(s) removed)` });
+			showAlert(res.data?.message ?? 'DELETE SUCCESSFUL', { variant: 'success' });
 		} catch (e: any) {
 			setConfirmDelete(false);
-			setNotice({ type: 'error', text: errMsg(e, 'Delete failed') });
+			showAlert(errMsg(e, 'Delete failed'), { variant: 'error' });
 		} finally {
 			setDeleting(false);
 		}
@@ -90,32 +203,37 @@ const SettleEspayPage: React.FC = () => {
 
 	const openUpdate = () => {
 		setPayDate(new Date());
+		setPayTime(nowTime());
 		setDebitFrom('');
-		setUpdateError('');
 		setUpdateOpen(true);
 	};
 
 	const handleUpdate = async () => {
+		if (!/^\d{2}:\d{2}$/.test(payTime)) {
+			alertFillField('Payment Time is required');
+			return;
+		}
 		if (!debitFrom.trim()) {
-			setUpdateError('Debit From is required');
+			alertFillField('Debit From is required');
 			return;
 		}
 		setUpdating(true);
-		setUpdateError('');
 		try {
 			const res = await api.post('/SettleEspay/update', {
 				id_trans: appliedId,
-				payment_date: toLocalISO(payDate),
+				payment_date: `${toLocalISO(payDate).slice(0, 10)} ${payTime}:00`,
 				debit_from: debitFrom.trim(),
 			});
 			setUpdateOpen(false);
 			await load(appliedId);
 			const n = res.data?.updated ?? 0;
-			setNotice(n > 0
-				? { type: 'success', text: `${res.data?.message ?? 'UPDATE SUCCESSFUL'} (${n} invoice(s) updated)` }
-				: { type: 'error', text: 'No invoice updated: none match, or they already have a Payment Ref.' });
+			if (n > 0) {
+				showAlert(res.data?.message ?? 'UPDATE SUCCESSFUL', { variant: 'success' });
+			} else {
+				showAlert('No invoice updated: none match, or they already have a Payment Ref.', { variant: 'warning' });
+			}
 		} catch (e: any) {
-			setUpdateError(errMsg(e, 'Update failed'));
+			showAlert(errMsg(e, 'Update failed'), { variant: 'error' });
 		} finally {
 			setUpdating(false);
 		}
@@ -139,14 +257,6 @@ const SettleEspayPage: React.FC = () => {
 							</span>
 						)}
 					</div>
-
-					{notice && (
-						<div className={`mb-4 p-4 rounded-lg border ${notice.type === 'success'
-							? 'bg-green-50 border-green-200 text-green-700'
-							: 'bg-red-50 border-red-200 text-red-700'}`}>
-							{notice.text}
-						</div>
-					)}
 
 					<div className="flex flex-col md:flex-row md:items-end gap-3 mb-6">
 						<div className="flex-1 max-w-md">
@@ -226,7 +336,7 @@ const SettleEspayPage: React.FC = () => {
 											<td className={tdCls}>{r.lease_no}</td>
 											<td className={`${tdCls} text-center`}>{r.period}</td>
 											<td className={`${tdCls} text-center`}>{r.giro_dt}</td>
-											<td className={`${tdCls} text-right`}>{r.nominal ? Formatter.formatThousands(r.nominal) : ''}</td>
+											<td className={`${tdCls} text-center`}>{r.nominal ? Formatter.formatThousands(r.nominal) : ''}</td>
 											<td className={`${tdCls} text-center`}>{r.payment_dt}</td>
 											<td className={`${tdCls} text-center`}>{r.voucher}</td>
 											<td className={`${tdCls} text-center`}>{r.trcode}</td>
@@ -276,7 +386,7 @@ const SettleEspayPage: React.FC = () => {
 
 			{updateOpen && (
 				<div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-					<div className="bg-[var(--app-card)] text-[var(--app-text)] rounded-2xl shadow-xl w-full max-w-md overflow-hidden flex flex-col">
+					<div className="bg-[var(--app-card)] text-[var(--app-text)] rounded-2xl shadow-xl w-full max-w-md flex flex-col">
 						<div className="flex justify-between items-center p-6 border-b border-[var(--app-border)]">
 							<h2 className="text-xl font-bold text-[var(--app-text)]">Update Payment</h2>
 							<button onClick={() => !updating && setUpdateOpen(false)} className="text-[var(--app-text)] hover:opacity-70">
@@ -295,13 +405,19 @@ const SettleEspayPage: React.FC = () => {
 									className="w-full px-3 py-2 border border-[var(--app-border)] rounded-md bg-slate-100 text-slate-600"
 								/>
 							</div>
-							<div className={dateFieldClass}>
-								<AsOfDatePicker
-									label="Payment Date"
-									value={payDate}
-									onChange={(d) => { if (d) setPayDate(d); }}
-									required
-								/>
+							<div>
+								<label className="block text-sm font-medium text-[var(--app-text)] mb-1">Payment Date</label>
+								<div className="flex items-end gap-2">
+									<div className={`flex-1 ${dateFieldClass}`}>
+										<AsOfDatePicker
+											label=""
+											value={payDate}
+											onChange={(d) => { if (d) setPayDate(d); }}
+											required
+										/>
+									</div>
+									<TimeField value={payTime} onChange={setPayTime} disabled={updating} />
+								</div>
 							</div>
 							<div>
 								<label className="block text-sm font-medium text-[var(--app-text)] mb-1">Debit From</label>
@@ -315,9 +431,6 @@ const SettleEspayPage: React.FC = () => {
 									           focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
 								/>
 							</div>
-							{updateError && (
-								<div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">{updateError}</div>
-							)}
 						</div>
 						<div className="p-4 border-t border-[var(--app-border)] flex justify-end gap-3">
 							<button

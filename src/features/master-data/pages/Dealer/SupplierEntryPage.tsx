@@ -1,9 +1,11 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import api from '@/shared/api/axiosInstance';
 import { isImageFile } from '@/shared/constants/DefaultValue';
 import AsOfDatePicker from '@/shared/components/AsOfDatePickerComponent';
 import { useOptions } from '@/shared/hooks/useOptions';
+import { alertFillField, showAlert, showConfirm } from '@/helpers/AlertDialog';
+import { useAuth } from '@/shared/contexts/AuthContext';
 
 type Mode = "AddCF" | "Edit" | "View";
 type Tab = "main" | "tax" | "bank" | "add" | "dev" | "doc" | "notes";
@@ -16,6 +18,7 @@ interface FormOptions {
 	branches: Opt[];
 	showroom_cats: Opt[];
 	npwp_details: Opt[];
+	npwp_types: Opt[];
 	provinces: Opt[];
 	cities: Opt[];
 	tax_types: Opt[];
@@ -74,14 +77,23 @@ interface DealerFile {
 
 interface DealerDocConfig { key: string; label: string; hasLainnya?: boolean; }
 
+const OTHER_DOC_TYPE = "UploadLainnya";
+
 const DEALER_DOCS: DealerDocConfig[] = [
-	{ key: "dealer-ktp", label: "KTP Contact Person" },
-	{ key: "dealer-siup", label: "SIUP / NIB" },
-	{ key: "dealer-npwp", label: "NPWP" },
-	{ key: "dealer-akta", label: "Akta Pendirian" },
-	{ key: "dealer-bpkb", label: "Contoh BPKB" },
-	{ key: "dealer-bank", label: "Buku Tabungan / Rekening Koran" },
-	{ key: "dealer-other", label: "Lainnya", hasLainnya: true },
+	{ key: "KID", label: "Kartu Identitas Dealer" },
+	{ key: "KTP", label: "KTP Contact Person" },
+	{ key: "InternalMemo", label: "Internal Memo Permohonan Deviasi Kekurangan Dokumen Dealer" },
+	{ key: "SuratKuasa", label: "Surat Kuasa dari Pemilik/ Direksi kepada Pejabat di Kartu ID Dealer" },
+	{ key: "SIUP", label: "Surat Izin Usaha (SIUP) / Izin Usaha dari OSS" },
+	{ key: "TDP", label: "Tanda Daftar Perusahaan (TDP) / Nomor Induk Berusaha ( NIB ) dari OSS" },
+	{ key: "NPWP", label: "NPWP" },
+	{ key: "BukuTabungan", label: "Buku Tabungan / Rekening Koran" },
+	{ key: "SK", label: "SK. Domisili" },
+	{ key: "Akta1", label: "Akta Halaman 1" },
+	{ key: "Akta20", label: "Akta Pasal 20" },
+	{ key: "SuratPengukuhan", label: "Surat Pengukuhan Pengusaha Kena Pajak" },
+	{ key: "SuratPernyataan", label: "Surat Pernyataan Commission to Dealer termasuk PPN" },
+	{ key: OTHER_DOC_TYPE, label: "Lainnya", hasLainnya: true },
 ];
 
 interface MainForm {
@@ -183,16 +195,32 @@ const btnSecondary =
 	"px-4 py-2 text-sm rounded-lg font-medium transition-colors " +
 	"border border-[var(--app-border)] bg-[var(--app-card)] hover:bg-[var(--app-surface)] text-[var(--app-text)]";
 
-function Field({ label, children, required }: {
-	label: string; children: React.ReactNode; required?: boolean;
+const inpBare = inp.replace("w-full ", "");
+
+const selBare = sel.replace("w-full ", "");
+
+const W100 = "w-[133px] flex-none";
+
+const W273 = "w-[273px] max-w-full";
+
+const WIDE = "w-full max-w-md";
+
+function Row({ label, children, labelWidth = "w-44" }: {
+	label?: React.ReactNode; children?: React.ReactNode; labelWidth?: string;
 }) {
 	return (
-		<div className="flex flex-col gap-1">
-			<label className="block text-sm font-medium text-[var(--app-text)]">
-				{label}{required && <span className="text-red-500 ml-0.5">*</span>}
-			</label>
-			{children}
+		<div className="flex items-start gap-3">
+			<label className={`${labelWidth} flex-shrink-0 pt-2 text-sm text-[var(--app-text)]`}>{label}</label>
+			<div className="min-w-0 flex-1">{children}</div>
 		</div>
+	);
+}
+
+function Heading({ children }: { children: React.ReactNode }) {
+	return (
+		<h2 className="mb-4 border-b border-[var(--app-border)] pb-2 text-base font-bold text-[var(--app-text)]">
+			{children}
+		</h2>
 	);
 }
 
@@ -227,7 +255,7 @@ function DateField({ value, onChange, disabled, minDate, className = "" }: {
 }) {
 	if (disabled) {
 		return (
-			<input className={`${inp} ${className}`} disabled readOnly
+			<input className={`${className ? inpBare : inp} ${className}`} disabled readOnly
 				placeholder="dd-mm-yyyy" value={value} />
 		);
 	}
@@ -241,26 +269,6 @@ function DateField({ value, onChange, disabled, minDate, className = "" }: {
 				onChange={(d: Date | null) => onChange(d ? toDmy(d) : "")}
 				minDate={minDate}
 			/>
-		</div>
-	);
-}
-
-function StatusBanner({ msg }: { msg?: { type: "success" | "error"; text: string } }) {
-	if (!msg) return null;
-	return (
-		<div className={`mt-4 p-3 rounded-lg text-sm border flex items-start gap-2 ${msg.type === "success"
-			? "bg-green-50 border-green-200 text-green-700"
-			: "bg-red-50   border-red-200   text-red-700"
-			}`}>
-			<svg className="w-4 h-4 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24"
-				stroke="currentColor">
-				{msg.type === "success"
-					? <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-						d="M5 13l4 4L19 7" />
-					: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-						d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />}
-			</svg>
-			<span>{msg.text}</span>
 		</div>
 	);
 }
@@ -396,34 +404,20 @@ function FilePreviewModal({ state, onClose, onDownload }: {
 	);
 }
 
-function ReadOnlyField({ label, value }: { label: string; value: string }) {
-	if (!value) return null;
-	return (
-		<div className="flex flex-col gap-1">
-			<label className="block text-xs font-medium text-[var(--app-text)]">{label}</label>
-			<p className="text-sm text-[var(--app-text)] bg-[var(--app-surface)] border border-[var(--app-border)]
-                    rounded-lg px-3 py-2 min-h-[36px]">
-				{value || "—"}
-			</p>
-		</div>
-	);
-}
+type SaveResult = string | null;
 
-function StubTab({ title, desc }: { title: string; desc: string }) {
-	return (
-		<div className="py-16 text-center text-[var(--app-text)]">
-			<svg className="w-12 h-12 mx-auto mb-3 text-[var(--app-text)] opacity-30" fill="none"
-				stroke="currentColor" viewBox="0 0 24 24">
-				<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-					d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2
-             h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0
-             01.293.707V19a2 2 0 01-2 2z" />
-			</svg>
-			<p className="font-semibold text-[var(--app-text)]">{title}</p>
-			<p className="text-sm mt-1">{desc}</p>
-		</div>
-	);
-}
+const snapKey = (value: unknown): string => JSON.stringify(value);
+
+const apiError = (e: any, fallback: string): string =>
+	e?.response?.data?.message || fallback;
+
+const DIGITS = new Set<keyof MainForm>(["zipcode", "zipcode1", "phone", "fax", "phone_con"]);
+
+const todayDmy = () => toDmy(new Date());
+
+const thCls = "border border-[var(--app-border)] px-2 py-2 text-center text-xs font-semibold text-[var(--app-text)]";
+
+const tdCls = "border border-[var(--app-border)] px-2 py-1.5 text-center text-sm text-[var(--app-text)]";
 
 interface SupplierEntryPageProps {
 	suppId?: string;
@@ -435,6 +429,8 @@ interface SupplierEntryPageProps {
 const SupplierEntryPage: React.FC<SupplierEntryPageProps> = ({ suppId, mode: modeProp, akses: aksesProp, onClose }) => {
 	const navigate = useNavigate();
 	const [searchParams] = useSearchParams();
+	const { user } = useAuth();
+	const accessLevel = String((user as any)?.accesslevel ?? "").trim().toUpperCase();
 
 	const mode0 = (modeProp ?? (searchParams.get("id") || "View")) as Mode;
 	const supp0 = suppId ?? (searchParams.get("supp") || "");
@@ -443,7 +439,7 @@ const SupplierEntryPage: React.FC<SupplierEntryPageProps> = ({ suppId, mode: mod
 	const goBack = () => { if (onClose) onClose(); else navigate("/supplier"); };
 
 	const [mode, setMode] = useState<Mode>(mode0);
-	const [currentSup, setCurrentSup] = useState(supp0);
+	const [currentSup, setCurrentSup] = useState(mode0 === "AddCF" ? "" : supp0);
 	const [activeTab, setActiveTab] = useState<Tab>("main");
 	const { data: optionsData, isError: optionsFailed } =
 		useOptions<FormOptions>("/MasterData/dealer/options");
@@ -457,6 +453,7 @@ const SupplierEntryPage: React.FC<SupplierEntryPageProps> = ({ suppId, mode: mod
 	const [commAccounts, setCommAccounts] = useState<BankAccount[]>([]);
 	const [bankForm, setBankForm] = useState<BankForm>(defBankForm);
 	const [bankEdit, setBankEdit] = useState<{ acc_no: string; acc_type: string } | null>(null);
+	const [bankLastUpdate, setBankLastUpdate] = useState("");
 
 	const [additional, setAdditional] = useState<AdditionalForm>(defAdditional);
 
@@ -466,22 +463,26 @@ const SupplierEntryPage: React.FC<SupplierEntryPageProps> = ({ suppId, mode: mod
 	const [docFiles, setDocFiles] = useState<Record<string, DealerFile[]>>({});
 	const [docLainnya, setDocLainnya] = useState("");
 	const [uploading, setUploading] = useState<string | null>(null);
+	const [docErrors, setDocErrors] = useState<Record<string, string>>({});
 	const [filePreview, setFilePreview] = useState<FilePreviewState>(FILE_PREVIEW_CLOSED);
 	const [fileAlert, setFileAlert] = useState<string>("");
 	const [downloading, setDownloading] = useState<number | null>(null);
 
 	const [notes, setNotes] = useState("");
-	const [savingNotes, setSavingNotes] = useState(false);
+	const [notesSaved, setNotesSaved] = useState("");
 
 	const [saving, setSaving] = useState<Partial<Record<Tab, boolean>>>({});
-	const [msgs, setMsgs] = useState<
-		Partial<Record<Tab, { type: "success" | "error"; text: string }>>
-	>({});
+	const [snap, setSnap] = useState<Partial<Record<Tab, string>>>({ bank: snapKey(defBankForm) });
+	const loadedTabs = useRef<Set<Tab>>(new Set());
 
 	const canEdit = mode !== "View" && (mode === "AddCF" || akses0 === "9");
+	const notesCanEdit = mode !== "View" && accessLevel !== "CMO";
 	const mainSaved = currentSup !== "";
 	const showCarCondition = !["AC", "KR"].includes(main.supp_type);
 	const taxLocked = tax.is_saved && tax.pph !== "";
+	const carValue = showCarCondition
+		? (main.car_condition || options?.car_conditions[0]?.value || "")
+		: "";
 
 	const citiesForProvince = (options?.cities ?? []).filter(
 		c => !tax.province || c.province === tax.province
@@ -497,34 +498,61 @@ const SupplierEntryPage: React.FC<SupplierEntryPageProps> = ({ suppId, mode: mod
 		{ id: "notes", label: "Additional Notes", disabled: !mainSaved },
 	];
 
+	const notify = (text: string, ok = false) =>
+		showAlert(text, { variant: ok ? "success" : "error", align: text.includes("\n") ? "left" : "center" });
+
 	useEffect(() => {
-		if (optionsFailed) {
-			setMsg("main", { type: "error", text: "Failed to load form options." });
-		}
+		if (optionsFailed) notify("Failed to load form options.");
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [optionsFailed]);
 
-	useEffect(() => {
-		if ((mode === "Edit" || mode === "View") && supp0) {
-			setLoading(true);
-			api.get(`/MasterData/dealer/${supp0}`)
-				.then(r => setMain({ ...defMain, ...r.data }))
-				.catch(() => setMsg("main", {
-					type: "error", text: "Failed to load dealer data.",
-				}))
-				.finally(() => setLoading(false));
-		}
-	}, [mode, supp0]);
+	const markSaved = useCallback((tab: Tab, value: unknown) => {
+		setSnap(s => ({ ...s, [tab]: snapKey(value) }));
+	}, []);
+
+	const loadMain = useCallback(async (id: string) => {
+		const r = await api.get(`/MasterData/dealer/${id}`);
+		const next: MainForm = { ...defMain, ...r.data };
+		setMain(next);
+		markSaved("main", next);
+	}, [markSaved]);
 
 	useEffect(() => {
-		if (activeTab === "tax" && currentSup) {
-			api.get(`/MasterData/dealer/${currentSup}/tax`)
-				.then(r => setTax(t => ({ ...t, ...r.data })))
-				.catch(() => setMsg("tax", {
-					type: "error", text: "Failed to load tax data.",
-				}));
+		if (mode0 === "AddCF" || !supp0) {
+			api.get("/MasterData/dealer/next-id")
+				.then(r => {
+					const next: MainForm = {
+						...defMain,
+						supp: r.data?.supp || "",
+						create_by: r.data?.username || "",
+					};
+					setMain(next);
+					markSaved("main", next);
+				})
+				.catch(() => undefined);
+			return;
 		}
-	}, [activeTab, currentSup]);
+		setLoading(true);
+		loadMain(supp0)
+			.catch((e: any) => notify(e?.response?.data?.error || "Failed to load dealer data."))
+			.finally(() => setLoading(false));
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
+
+	const loadTax = useCallback(async (): Promise<boolean> => {
+		if (!currentSup) return false;
+		try {
+			const r = await api.get(`/MasterData/dealer/${currentSup}/tax`);
+			const next: TaxForm = { ...defTax, ...r.data };
+			setTax(next);
+			markSaved("tax", next);
+			return true;
+		} catch {
+			notify("Failed to load tax data.");
+			return false;
+		}
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [currentSup, markSaved]);
 
 	const loadBankAccounts = useCallback(async () => {
 		if (!currentSup) return;
@@ -533,192 +561,213 @@ const SupplierEntryPage: React.FC<SupplierEntryPageProps> = ({ suppId, mode: mod
 			setDisbAccounts(r.data.disbursement || []);
 			setCommAccounts(r.data.commission || []);
 		} catch {
-			setMsg("bank", { type: "error", text: "Failed to load bank accounts." });
+			notify("Failed to load bank accounts.");
 		}
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [currentSup]);
 
-	const loadAdditional = useCallback(async () => {
-		if (!currentSup) return;
+	const loadAdditional = useCallback(async (): Promise<boolean> => {
+		if (!currentSup) return false;
 		try {
 			const r = await api.get(`/MasterData/dealer/${currentSup}/additional`);
-			setAdditional(r.data);
+			const next: AdditionalForm = { ...defAdditional, ...r.data };
+			setAdditional(next);
+			markSaved("add", next);
+			return true;
 		} catch {
-			setMsg("add", { type: "error", text: "Failed to load additional info." });
+			notify("Failed to load additional info.");
+			return false;
 		}
-	}, [currentSup]);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [currentSup, markSaved]);
 
-	const loadDeviation = useCallback(async () => {
-		if (!currentSup) return;
+	const loadDeviation = useCallback(async (): Promise<boolean> => {
+		if (!currentSup) return false;
 		try {
 			const r = await api.get(`/MasterData/dealer/${currentSup}/deviation`);
+			const next: DeviationNotes = { ...defDevNotes, ...(r.data.notes || {}) };
 			setDeviItems(r.data.items || []);
-			setDevNotes({ ...defDevNotes, ...(r.data.notes || {}) });
+			setDevNotes(next);
+			markSaved("dev", next);
+			return true;
 		} catch {
-			setMsg("dev", { type: "error", text: "Failed to load deviation data." });
+			notify("Failed to load deviation data.");
+			return false;
 		}
-	}, [currentSup]);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [currentSup, markSaved]);
 
-	const loadDocFiles = useCallback(async () => {
-		if (!currentSup) return;
+	const loadDocFiles = useCallback(async (): Promise<boolean> => {
+		if (!currentSup) return false;
 		try {
 			const r = await api.get(`/MasterData/dealer/${currentSup}/files`);
 			setDocFiles(r.data.files || {});
 			setDocLainnya(r.data.lainnya || "");
+			return true;
 		} catch {
-			setMsg("doc", { type: "error", text: "Failed to load documents." });
+			notify("Failed to load documents.");
+			return false;
 		}
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [currentSup]);
 
-	const loadNotes = useCallback(async () => {
-		if (!currentSup) return;
+	const loadNotes = useCallback(async (): Promise<boolean> => {
+		if (!currentSup) return false;
 		try {
 			const r = await api.get(`/MasterData/dealer/${currentSup}/notes`);
-			setNotes(r.data.notes || "");
+			const next: string = r.data.notes || "";
+			setNotes(next);
+			setNotesSaved(next);
+			markSaved("notes", next);
+			return true;
 		} catch {
-			setMsg("notes", { type: "error", text: "Failed to load notes." });
+			notify("Failed to load notes.");
+			return false;
 		}
-	}, [currentSup]);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [currentSup, markSaved]);
 
 	useEffect(() => {
-		if (activeTab === "bank" && currentSup) loadBankAccounts();
-		if (activeTab === "add" && currentSup) loadAdditional();
-		if (activeTab === "dev" && currentSup) loadDeviation();
-		if (activeTab === "doc" && currentSup) loadDocFiles();
-		if (activeTab === "notes" && currentSup) loadNotes();
-	}, [activeTab, currentSup,
-		loadBankAccounts, loadAdditional, loadDeviation, loadDocFiles, loadNotes]);
-
-	const setMsg = (
-		tab: Tab,
-		msg: { type: "success" | "error"; text: string } | undefined,
-	) => setMsgs(m => ({ ...m, [tab]: msg }));
-
-	const onMain = (field: keyof MainForm, val: string) =>
-		setMain(f => {
-			const next = { ...f, [field]: val };
-			if (field === "supp_type" && ["AC", "KR"].includes(val)) {
-				next.car_condition = "";
-			}
-			return next;
-		});
-
-	const handleSaveMain = async () => {
-		if (!main.supp_type || !main.name || !main.nickname) {
-			setMsg("main", {
-				type: "error",
-				text: "Dealer Type, Name, and Nick Name are required.",
-			});
+		if (!currentSup) return;
+		if (activeTab === "bank") {
+			loadBankAccounts();
 			return;
 		}
-		setSaving(s => ({ ...s, main: true }));
-		setMsg("main", undefined);
+		const loaders: Partial<Record<Tab, () => Promise<boolean>>> = {
+			tax: loadTax, add: loadAdditional, dev: loadDeviation, doc: loadDocFiles, notes: loadNotes,
+		};
+		const load = loaders[activeTab];
+		if (!load || loadedTabs.current.has(activeTab)) return;
+		loadedTabs.current.add(activeTab);
+		load().then(ok => { if (!ok) loadedTabs.current.delete(activeTab); });
+	}, [activeTab, currentSup,
+		loadBankAccounts, loadTax, loadAdditional, loadDeviation, loadDocFiles, loadNotes]);
+
+	const onMain = (field: keyof MainForm, raw: string) => {
+		const val = DIGITS.has(field) ? raw.replace(/\D/g, "") : raw;
+		setMain(f => {
+			const next = { ...f, [field]: val };
+			if (field === "supp_type" && ["AC", "KR"].includes(val)) next.car_condition = "";
+			if (field === "exp_date" && val === "0") next.certain_per = "";
+			return next;
+		});
+	};
+
+	const saveMainData = async (): Promise<{ err: SaveResult; supp?: string }> => {
+		if (!main.status || !main.supp_type || !main.name.trim() || !main.nickname.trim() || !main.address.trim()) {
+			return { err: "FILL" };
+		}
+		const payload = { ...main, car_condition: carValue };
 		try {
-			if (mode === "AddCF") {
-				const r = await api.post("/MasterData/dealer", main);
-				if (r.data.success) {
-					goBack();
-				} else {
-					setMsg("main", {
-						type: "error",
-						text: r.data.message || "Save failed.",
-					});
-				}
-			} else {
-				const r = await api.put(
-					`/MasterData/dealer/${currentSup}`, main,
-				);
-				if (r.data.success) {
-					goBack();
-				} else {
-					setMsg("main", { type: "error", text: r.data.message || "Update failed." });
-				}
-			}
-		} catch {
-			setMsg("main", { type: "error", text: "An error occurred." });
-		} finally {
+			const r = mode === "AddCF"
+				? await api.post("/MasterData/dealer", payload)
+				: await api.put(`/MasterData/dealer/${currentSup}`, payload);
+			if (r.data.success) return { err: null, supp: r.data.supp || currentSup };
+			return { err: r.data.message || "Failed" };
+		} catch (e) {
+			return { err: apiError(e, "Failed") };
+		}
+	};
+
+	const handleSaveMain = async () => {
+		setSaving(s => ({ ...s, main: true }));
+		const { err, supp } = await saveMainData();
+		if (err) {
 			setSaving(s => ({ ...s, main: false }));
+			if (err === "FILL") alertFillField(); else notify(err);
+			return;
+		}
+		const id = supp || currentSup;
+		try {
+			await loadMain(id);
+		} catch {
+			notify("Failed to load dealer data.");
+		}
+		if (mode === "AddCF") {
+			setCurrentSup(id);
+			setMode("Edit");
+			loadedTabs.current.clear();
+			if (!onClose) navigate(`/supplier-entry?id=Edit&supp=${id}&akses=${akses0}`, { replace: true });
+		}
+		setSaving(s => ({ ...s, main: false }));
+		notify("Successful", true);
+	};
+
+	const saveTaxData = async (): Promise<SaveResult> => {
+		try {
+			const r = await api.post(`/MasterData/dealer/${currentSup}/tax`, tax);
+			if (!r.data.success) return r.data.message || "Failed";
+			const rg = await api.get(`/MasterData/dealer/${currentSup}/tax`);
+			const next: TaxForm = { ...defTax, ...rg.data };
+			setTax(next);
+			markSaved("tax", next);
+			return null;
+		} catch (e) {
+			return apiError(e, "Failed");
 		}
 	};
 
 	const handleSaveTax = async () => {
 		setSaving(s => ({ ...s, tax: true }));
-		setMsg("tax", undefined);
-		try {
-			const r = await api.post(
-				`/MasterData/dealer/${currentSup}/tax`, tax,
-			);
-			if (r.data.success) {
-				const rg = await api.get(
-					`/MasterData/dealer/${currentSup}/tax`,
-				);
-				setTax(t => ({ ...t, ...rg.data }));
-				setMsg("tax", { type: "success", text: "Tax information saved." });
-			} else {
-				setMsg("tax", {
-					type: "error",
-					text: r.data.message || "Save failed.",
-				});
-			}
-		} catch {
-			setMsg("tax", { type: "error", text: "An error occurred." });
-		} finally {
-			setSaving(s => ({ ...s, tax: false }));
-		}
+		const err = await saveTaxData();
+		setSaving(s => ({ ...s, tax: false }));
+		notify(err || "Successful", !err);
 	};
 
-	const onPpnSts = (val: string) => {
-		if (val === "1") {
-			const now = new Date();
-			const date = `${String(now.getDate()).padStart(2, "0")}-` +
-				`${String(now.getMonth() + 1).padStart(2, "0")}-` +
-				`${now.getFullYear()}`;
-			setTax(t => ({ ...t, ppnsts: val, ppnstartdate: date }));
-		} else {
-			setTax(t => ({ ...t, ppnsts: val, ppnstartdate: "" }));
-		}
-	};
+	const onPpnSts = (val: string) =>
+		setTax(t => ({ ...t, ppnsts: val, ppnstartdate: val === "1" ? todayDmy() : "" }));
 
 	const onTaxProvince = (val: string) =>
 		setTax(t => ({ ...t, province: val, city: "" }));
 
+	const bankErrors = (): string[] => {
+		const errs: string[] = [];
+		if (!bankForm.acc_type) errs.push("Account Type must not empty");
+		if (!bankForm.acc_name.trim()) errs.push("Name must not empty");
+		if (!bankForm.bank) errs.push("Bank must not empty");
+		if (!bankForm.bank_brch.trim()) errs.push("Bank Branch Name must not empty");
+		if (!bankForm.beneficiary_type) errs.push("Beneficiary Type Name must not empty");
+		if (!bankForm.resident_status) errs.push("Resident Status Name must not empty");
+		return errs;
+	};
+
+	const resetBankForm = () => {
+		setBankForm(defBankForm);
+		setBankEdit(null);
+		setBankLastUpdate("");
+		markSaved("bank", defBankForm);
+	};
+
 	const handleBankSave = async () => {
-		const required: (keyof BankForm)[] = [
-			"acc_type", "acc_name", "bank", "bank_brch", "beneficiary_type", "resident_status",
-		];
-		for (const f of required) {
-			if (!bankForm[f]) {
-				setMsg("bank", { type: "error", text: `${f.replace(/_/g, " ")} is required.` });
-				return;
-			}
+		const errs = bankErrors();
+		if (errs.length) {
+			notify(errs.join("\n"));
+			return;
 		}
 		setSaving(s => ({ ...s, bank: true }));
-		setMsg("bank", undefined);
 		try {
-			if (bankEdit) {
-				await api.put(
-					`/MasterData/dealer/${currentSup}/bank-accounts/${bankEdit.acc_type}/${bankEdit.acc_no}`,
+			const r = bankEdit
+				? await api.put(
+					`/MasterData/dealer/${currentSup}/bank-accounts/${bankEdit.acc_type}/${encodeURIComponent(bankEdit.acc_no)}`,
 					bankForm,
-				);
-			} else {
-				await api.post(`/MasterData/dealer/${currentSup}/bank-accounts`, bankForm);
+				)
+				: await api.post(`/MasterData/dealer/${currentSup}/bank-accounts`, bankForm);
+			if (!r.data?.success) {
+				notify(r.data?.message || "Failed");
+				return;
 			}
-			setBankForm(defBankForm);
-			setBankEdit(null);
+			resetBankForm();
 			await loadBankAccounts();
-			setMsg("bank", {
-				type: "success",
-				text: bankEdit ? "Account updated." : "Account added.",
-			});
-		} catch {
-			setMsg("bank", { type: "error", text: "Operation failed." });
+			notify("Successful", true);
+		} catch (e) {
+			notify(apiError(e, "Failed"));
 		} finally {
 			setSaving(s => ({ ...s, bank: false }));
 		}
 	};
 
 	const handleBankEdit = (row: BankAccount) => {
-		setBankEdit({ acc_no: row.acc_no, acc_type: row.acc_type });
-		setBankForm({
+		const form: BankForm = {
 			acc_type: row.acc_type,
 			acc_name: row.acc_name,
 			acc_no: row.acc_no,
@@ -727,35 +776,43 @@ const SupplierEntryPage: React.FC<SupplierEntryPageProps> = ({ suppId, mode: mod
 			beneficiary_type: row.beneficiary_type,
 			resident_status: row.resident_status,
 			is_default: row.is_default,
-		});
-		setMsg("bank", undefined);
+		};
+		setBankEdit({ acc_no: row.acc_no, acc_type: row.acc_type });
+		setBankForm(form);
+		setBankLastUpdate(row.last_update);
+		markSaved("bank", form);
 	};
 
 	const handleBankDelete = async (row: BankAccount) => {
-		if (!window.confirm(`Delete account ${row.acc_no} (${row.acc_name})?`)) return;
+		if (!(await showConfirm("Are you sure to delete this record?", { title: "Delete Account", okText: "Delete" }))) return;
 		try {
 			await api.delete(
-				`/MasterData/dealer/${currentSup}/bank-accounts/${row.acc_type}/${row.acc_no}`,
+				`/MasterData/dealer/${currentSup}/bank-accounts/${row.acc_type}/${encodeURIComponent(row.acc_no)}`,
 			);
+			if (bankEdit && bankEdit.acc_no === row.acc_no && bankEdit.acc_type === row.acc_type) resetBankForm();
 			await loadBankAccounts();
-			setMsg("bank", { type: "success", text: "Account deleted." });
-		} catch {
-			setMsg("bank", { type: "error", text: "Delete failed." });
+			notify("Successful", true);
+		} catch (e) {
+			notify(apiError(e, "Failed"));
 		}
+	};
+
+	const handleBankCancel = () => {
+		if (bankEdit) resetBankForm(); else goBack();
 	};
 
 	const handleSaveAdditional = async () => {
 		setSaving(s => ({ ...s, add: true }));
-		setMsg("add", undefined);
 		try {
-			const r = await api.post(
-				`/MasterData/dealer/${currentSup}/additional`, additional,
-			);
-			setMsg("add", r.data.success
-				? { type: "success", text: "Additional info saved." }
-				: { type: "error", text: r.data.message || "Save failed." });
-		} catch {
-			setMsg("add", { type: "error", text: "An error occurred." });
+			const r = await api.post(`/MasterData/dealer/${currentSup}/additional`, additional);
+			if (!r.data.success) {
+				notify(r.data.message || "Failed");
+				return;
+			}
+			markSaved("add", additional);
+			notify("Successful", true);
+		} catch (e) {
+			notify(apiError(e, "Failed"));
 		} finally {
 			setSaving(s => ({ ...s, add: false }));
 		}
@@ -771,78 +828,68 @@ const SupplierEntryPage: React.FC<SupplierEntryPageProps> = ({ suppId, mode: mod
 				`/MasterData/dealer/${currentSup}/deviation/${encodeURIComponent(dev_cd)}`,
 				{ is_check: checked },
 			);
-			if (!r.data?.success) throw new Error(r.data?.message || "Save failed");
-			setMsg("dev", undefined);
+			if (!r.data?.success) throw new Error(r.data?.message || "Failed");
 		} catch (e: any) {
 			setDeviItems(prev);
-			setMsg("dev", {
-				type: "error",
-				text: e?.response?.data?.message || e?.message || "Failed to save checklist.",
-			});
+			notify(e?.response?.data?.message || e?.message || "Failed");
 		}
 	};
 
 	const handleSaveDevNotes = async () => {
 		setSaving(s => ({ ...s, dev: true }));
-		setMsg("dev", undefined);
 		try {
-			const r = await api.post(
-				`/MasterData/dealer/${currentSup}/deviation/notes`, devNotes,
-			);
-			setMsg("dev", r.data.success
-				? { type: "success", text: "Notes saved." }
-				: { type: "error", text: r.data.message || "Save failed." });
-		} catch {
-			setMsg("dev", { type: "error", text: "An error occurred." });
+			const r = await api.post(`/MasterData/dealer/${currentSup}/deviation/notes`, devNotes);
+			if (!r.data.success) {
+				notify(r.data.message || "Failed");
+				return;
+			}
+			markSaved("dev", devNotes);
+			notify("Successful", true);
+		} catch (e) {
+			notify(apiError(e, "Failed"));
 		} finally {
 			setSaving(s => ({ ...s, dev: false }));
 		}
 	};
 
+	const setDocError = (docType: string, message: string) =>
+		setDocErrors(e => ({ ...e, [docType]: message }));
+
 	const handleFileUpload = async (docType: string, fileList: FileList) => {
 		if (!fileList.length) return;
 		setUploading(docType);
-		setMsg("doc", undefined);
+		setDocError(docType, "");
 		const fd = new FormData();
 		Array.from(fileList).forEach(f => fd.append("file", f));
-		if (docType === "dealer-other" && docLainnya)
-			fd.append("lainnya", docLainnya);
+		if (docType === OTHER_DOC_TYPE && docLainnya) fd.append("lainnya", docLainnya);
 		try {
 			const r = await api.post(
 				`/MasterData/dealer/${currentSup}/files/${docType}`,
 				fd,
 				{ headers: { "Content-Type": "multipart/form-data" } },
 			);
-			if (r.data.success) {
-				await loadDocFiles();
-				setMsg("doc", {
-					type: "success",
-					text: `${r.data.uploaded?.length ?? 1} file(s) uploaded.`,
-				});
-			} else {
-				setMsg("doc", { type: "error", text: r.data.message || "Upload failed." });
-			}
-		} catch {
-			setMsg("doc", { type: "error", text: "Upload failed. Please try again." });
+			if (r.data.success) await loadDocFiles();
+			else setDocError(docType, r.data.message || "Upload failed.");
+		} catch (e: any) {
+			setDocError(docType, e?.response?.data?.message || "Upload failed. Please try again.");
 		} finally {
 			setUploading(null);
 		}
 	};
 
 	const handleFileDelete = async (fileId: number) => {
-		if (!window.confirm("Delete this file?")) return;
+		if (!(await showConfirm("Are you sure to delete this record?", { title: "Delete File", okText: "Delete" }))) return;
 		try {
 			await api.delete(`/MasterData/dealer/${currentSup}/files/${fileId}`);
 			await loadDocFiles();
-			setMsg("doc", { type: "success", text: "File deleted." });
-		} catch {
-			setMsg("doc", { type: "error", text: "Delete failed." });
+		} catch (e) {
+			notify(apiError(e, "Failed"));
 		}
 	};
 
 	const handleFilePreview = (f: DealerFile) => {
 		if (!f.download_url) {
-			setMsg("doc", { type: "error", text: "This file has no storage key." });
+			setFileAlert("No data found for this file.");
 			return;
 		}
 		setFilePreview({
@@ -884,24 +931,45 @@ const SupplierEntryPage: React.FC<SupplierEntryPageProps> = ({ suppId, mode: mod
 		}
 	};
 
-	const handleFileDownload = (f: DealerFile) => downloadFileById(f.id);
-
 	const handleSaveNotes = async () => {
-		setSavingNotes(true);
-		setMsg("notes", undefined);
+		setSaving(s => ({ ...s, notes: true }));
 		try {
-			const r = await api.post(
-				`/MasterData/dealer/${currentSup}/notes`, { notes },
-			);
-			setMsg("notes", r.data.success
-				? { type: "success", text: "Notes saved successfully." }
-				: { type: "error", text: r.data.message || "Save failed." });
-		} catch {
-			setMsg("notes", { type: "error", text: "An error occurred." });
+			const r = await api.post(`/MasterData/dealer/${currentSup}/notes`, { notes });
+			if (!r.data.success) {
+				notify(r.data.message || "Failed");
+				return;
+			}
+			const saved: string = r.data.notes ?? notes;
+			setNotes(saved);
+			setNotesSaved(saved);
+			markSaved("notes", saved);
+			notify("Successful", true);
+		} catch (e) {
+			notify(apiError(e, "Failed"));
 		} finally {
-			setSavingNotes(false);
+			setSaving(s => ({ ...s, notes: false }));
 		}
 	};
+
+	const isDirty = (tab: Tab, value: unknown) =>
+		snap[tab] !== undefined && snap[tab] !== snapKey(value);
+
+	const trackChanges = canEdit && mode !== "AddCF" && mainSaved;
+
+	const dirtyTabs: Tab[] = trackChanges
+		? ([
+			isDirty("main", main) && "main",
+			!taxLocked && isDirty("tax", tax) && "tax",
+			isDirty("bank", bankForm) && "bank",
+			isDirty("add", additional) && "add",
+			isDirty("dev", devNotes) && "dev",
+			notesCanEdit && isDirty("notes", notes) && "notes",
+		].filter(Boolean) as Tab[])
+		: [];
+
+	const cancelBtn = (label = "Cancel") => (
+		<button type="button" onClick={goBack} className={btnSecondary}>{label}</button>
+	);
 
 	if (!options || loading) {
 		return (
@@ -921,6 +989,102 @@ const SupplierEntryPage: React.FC<SupplierEntryPageProps> = ({ suppId, mode: mod
 		);
 	}
 
+	const BankTable = ({ rows, title }: { rows: BankAccount[]; title: string }) => (
+		<div className="mb-6">
+			<p className="mb-2 text-sm font-semibold text-[var(--app-text)]">{title}</p>
+			<div className="overflow-x-auto">
+				<table className="w-full border-collapse">
+					<thead className="bg-[var(--app-surface)]">
+						<tr>
+							{canEdit && <th className={`${thCls} w-[87px]`}>Option</th>}
+							<th className={`${thCls} w-[115px]`}>Account Name</th>
+							<th className={`${thCls} w-[112px]`}>Account No.</th>
+							<th className={`${thCls} w-[133px]`}>Bank Name</th>
+							<th className={`${thCls} w-[127px]`}>Bank Branch</th>
+							<th className={`${thCls} w-[180px]`}>Beneficiary Type</th>
+							<th className={`${thCls} w-[87px]`}>Resident Status</th>
+							<th className={`${thCls} w-[87px]`}>Last Update</th>
+							<th className={`${thCls} w-[110px]`}>Set Default</th>
+						</tr>
+					</thead>
+					<tbody>
+						{rows.length === 0 ? (
+							<tr>
+								<td colSpan={canEdit ? 9 : 8} className={`${tdCls} py-4 text-red-600`}>Data Not Found..</td>
+							</tr>
+						) : rows.map(r => {
+							const editingThis = bankEdit?.acc_no === r.acc_no && bankEdit?.acc_type === r.acc_type;
+							return (
+								<tr key={`${r.acc_type}-${r.acc_no}`} className={`align-top ${editingThis ? "bg-blue-50/60" : ""}`}>
+									{canEdit && (
+										<td className={tdCls}>
+											<div className="flex items-center justify-center gap-2">
+												<button type="button" title="Edit" onClick={() => handleBankEdit(r)}
+													className="text-blue-600 hover:text-blue-800">
+													<svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+														<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+															d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+													</svg>
+												</button>
+												<button type="button" title="Delete" onClick={() => handleBankDelete(r)}
+													className="text-red-600 hover:text-red-800">
+													<svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+														<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+															d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+													</svg>
+												</button>
+											</div>
+										</td>
+									)}
+									<td className={tdCls}>{r.acc_name}</td>
+									<td className={tdCls}>{r.acc_no}</td>
+									<td className={tdCls}>{r.acc_bank_desc}</td>
+									<td className={tdCls}>{r.acc_bank_branch}</td>
+									<td className={tdCls}>{r.beneficiary_type_desc}</td>
+									<td className={tdCls}>{r.resident_status_desc}</td>
+									<td className={tdCls}>{r.last_update}</td>
+									<td className={tdCls}>{r.is_default ? "✔" : "➖"}</td>
+								</tr>
+							);
+						})}
+					</tbody>
+				</table>
+			</div>
+		</div>
+	);
+
+	const fileChooser = (docKey: string) => {
+		const isUpl = uploading === docKey;
+		return (
+			<label className={[
+				"inline-flex items-center gap-1.5 cursor-pointer rounded-lg",
+				"border border-dashed border-blue-300 bg-blue-50 hover:bg-blue-100",
+				"px-3 py-1.5 text-xs text-blue-700 transition-colors",
+				isUpl ? "opacity-60 cursor-not-allowed" : "",
+			].join(" ")}>
+				<svg className={`w-4 h-4 ${isUpl ? "animate-spin" : ""}`}
+					fill="none" viewBox="0 0 24 24" stroke="currentColor">
+					{isUpl
+						? <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+							d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+						: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+							d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />}
+				</svg>
+				{isUpl ? "Uploading…" : "Choose Files"}
+				<input type="file" multiple className="hidden"
+					disabled={isUpl}
+					onChange={e => {
+						if (e.target.files?.length) {
+							handleFileUpload(docKey, e.target.files);
+							e.target.value = "";
+						}
+					}} />
+			</label>
+		);
+	};
+
+	const isEditingBank = bankEdit !== null;
+
 	return (
 		<div className="min-h-screen bg-gradient-to-br from-[var(--app-surface)] to-[var(--app-surface-alt)] p-4 md:p-6">
 			<FilePreviewModal
@@ -929,29 +1093,13 @@ const SupplierEntryPage: React.FC<SupplierEntryPageProps> = ({ suppId, mode: mod
 				onDownload={() => downloadFileById(filePreview.fileId)}
 			/>
 			<FileAlertModal message={fileAlert} onClose={() => setFileAlert("")} />
-			<div className="mx-auto max-w-6xl">
+			<div className="mx-auto max-w-7xl">
 
 				<div className="mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-					<div>
-						<h1 className="text-xl font-bold text-[var(--app-text)]">
-							{mode === "AddCF"
-								? "Add New Dealer"
-								: `Dealer — ${currentSup}`}
-						</h1>
-						<p className="text-sm text-[var(--app-text)] mt-0.5">
-							{mode === "AddCF"
-								? "Create a new dealer record"
-								: mode === "View"
-									? "View only — no changes will be saved"
-									: canEdit
-										? "Edit mode"
-										: "Read-only (insufficient permissions)"}
-						</p>
-					</div>
-					<button
-						onClick={goBack}
-						className={btnSecondary}
-					>
+					<h1 className="text-xl font-bold text-[var(--app-text)]">
+						{mode === "AddCF" ? "Add New Dealer" : `Dealer — ${currentSup}`}
+					</h1>
+					<button onClick={goBack} className={btnSecondary}>
 						← Back to List
 					</button>
 				</div>
@@ -974,6 +1122,9 @@ const SupplierEntryPage: React.FC<SupplierEntryPageProps> = ({ suppId, mode: mod
 								].join(" ")}
 							>
 								{t.label}
+								{dirtyTabs.includes(t.id) && (
+									<span className="ml-1.5 inline-block h-2 w-2 rounded-full bg-amber-500 align-middle" title="Unsaved changes" />
+								)}
 							</button>
 						))}
 					</div>
@@ -981,114 +1132,108 @@ const SupplierEntryPage: React.FC<SupplierEntryPageProps> = ({ suppId, mode: mod
 					<div className="p-6">
 
 						{activeTab === "main" && (
-							<div className="grid grid-cols-1 lg:grid-cols-2 gap-x-10 gap-y-0">
+							<div className="grid grid-cols-1 lg:grid-cols-2 gap-x-10 gap-y-3">
+								<div className="space-y-3">
+									<Heading>Main</Heading>
 
-								<div className="space-y-4">
-									<p className="text-xs font-semibold text-[var(--app-text)] uppercase
-                                tracking-widest pb-2 border-b border-[var(--app-border)]">
-										Dealer Information
-									</p>
+									<Row label="Dealer ID *">
+										<input className={`${inpBare} ${W100}`} disabled readOnly value={main.supp}
+											placeholder={mode === "AddCF" ? "Auto" : ""} />
+									</Row>
 
-									<Field label="Dealer ID">
-										<input className={inp} readOnly
-											value={main.supp || "(auto-generated on save)"}
-											style={{ fontFamily: "monospace", letterSpacing: "0.05em" }} />
-									</Field>
-
-									<Field label="Status" required>
-										<select className={sel} disabled={!canEdit}
+									<Row label="Status *">
+										<select className={`${selBare} ${W100}`} disabled={!canEdit}
 											value={main.status}
 											onChange={e => onMain("status", e.target.value)}>
-											<option value="">Select…</option>
+											<option value="">Select</option>
 											<option value="0">Inactive</option>
 											<option value="1">Active</option>
 										</select>
-									</Field>
+									</Row>
 
-									<Field label="Dealer Type" required>
-										<select className={sel} disabled={!canEdit}
+									<Row label="Dealer Type *">
+										<select className={`${selBare} ${W273}`} disabled={!canEdit}
 											value={main.supp_type}
 											onChange={e => onMain("supp_type", e.target.value)}>
-											<option value="">Select…</option>
+											<option value="">Select</option>
 											{options.dealer_types.map(o => (
 												<option key={o.value} value={o.value}>{o.label}</option>
 											))}
 										</select>
-									</Field>
+									</Row>
 
 									{showCarCondition && (
-										<Field label="Car Condition">
-											<select className={sel} disabled={!canEdit}
-												value={main.car_condition}
+										<Row label="Car Condition">
+											<select className={`${selBare} ${W273}`} disabled={!canEdit}
+												value={carValue}
 												onChange={e => onMain("car_condition", e.target.value)}>
-												<option value="">Select…</option>
 												{options.car_conditions.map(o => (
 													<option key={o.value} value={o.value}>{o.label}</option>
 												))}
 											</select>
-										</Field>
+										</Row>
 									)}
 
-									<Field label="Name" required>
-										<input className={inp} disabled={!canEdit}
+									<Row label="Name *">
+										<input className={`${inpBare} ${WIDE}`} disabled={!canEdit}
 											value={main.name}
 											onChange={e => onMain("name", e.target.value)} />
-									</Field>
+									</Row>
 
-									<Field label="Nick Name" required>
-										<input className={inp} disabled={!canEdit}
+									<Row label="Nick Name *">
+										<input className={`${inpBare} ${WIDE}`} disabled={!canEdit}
 											value={main.nickname}
 											onChange={e => onMain("nickname", e.target.value)} />
-									</Field>
+									</Row>
 
-									<Field label="Address" required>
-										<textarea className={`${inp} resize-none`} rows={3}
+									<Row label="Address *">
+										<textarea className={`${inpBare} ${WIDE} resize-none`} rows={3}
 											disabled={!canEdit}
 											value={main.address}
 											onChange={e => onMain("address", e.target.value)} />
-									</Field>
+									</Row>
 
-									<div className="grid grid-cols-2 gap-3">
-										<Field label="City">
-											<input className={inp} disabled={!canEdit}
-												value={main.city}
-												onChange={e => onMain("city", e.target.value)} />
-										</Field>
-										<Field label="Post Code">
-											<input className={inp} disabled={!canEdit}
-												maxLength={5}
-												value={main.zipcode}
-												onChange={e => onMain("zipcode", e.target.value.replace(/\D/g, ""))} />
-										</Field>
-									</div>
+									<Row label="City">
+										<input className={`${inpBare} ${WIDE}`} disabled={!canEdit}
+											value={main.city}
+											onChange={e => onMain("city", e.target.value)} />
+									</Row>
 
-									<div className="grid grid-cols-2 gap-3">
-										<Field label="Phone">
-											<input className={inp} disabled={!canEdit}
-												value={main.phone}
-												onChange={e => onMain("phone", e.target.value)} />
-										</Field>
-										<Field label="Fax">
-											<input className={inp} disabled={!canEdit}
-												value={main.fax}
-												onChange={e => onMain("fax", e.target.value)} />
-										</Field>
-									</div>
+									<Row label="Post Code">
+										<input className={`${inpBare} w-20 flex-none`} disabled={!canEdit}
+											maxLength={5} inputMode="numeric"
+											value={main.zipcode}
+											onChange={e => onMain("zipcode", e.target.value)} />
+									</Row>
 
-									<Field label="Contact Person">
-										<input className={inp} disabled={!canEdit}
+									<Row label="Phone">
+										<input className={`${inpBare} ${W100}`} disabled={!canEdit}
+											inputMode="numeric"
+											value={main.phone}
+											onChange={e => onMain("phone", e.target.value)} />
+									</Row>
+
+									<Row label="Fax">
+										<input className={`${inpBare} ${W100}`} disabled={!canEdit}
+											inputMode="numeric"
+											value={main.fax}
+											onChange={e => onMain("fax", e.target.value)} />
+									</Row>
+
+									<Row label="Contact Person">
+										<input className={`${inpBare} ${WIDE}`} disabled={!canEdit}
 											value={main.contact}
 											onChange={e => onMain("contact", e.target.value)} />
-									</Field>
+									</Row>
 
-									<Field label="ID Card">
-										<input className={inp} disabled={!canEdit}
+									<Row label="ID Card">
+										<input className={`${inpBare} ${WIDE}`} disabled={!canEdit}
 											value={main.idcard}
 											onChange={e => onMain("idcard", e.target.value)} />
-									</Field>
+									</Row>
 
-									<Field label="ID Valid Date">
-										<div className="flex items-center gap-5 py-1">
+									<Row label="ID Valid Date">
+										<div className="flex items-center gap-5 pt-2">
 											{[
 												{ val: "0", label: "No Expire Date" },
 												{ val: "1", label: "Certain Period" },
@@ -1103,169 +1248,151 @@ const SupplierEntryPage: React.FC<SupplierEntryPageProps> = ({ suppId, mode: mod
 												</label>
 											))}
 										</div>
-										{main.exp_date === "1" && (
-											<DateField className="mt-1" disabled={!canEdit}
+									</Row>
+
+									{main.exp_date === "1" && (
+										<Row>
+											<DateField className={W100} disabled={!canEdit}
 												value={main.certain_per}
 												onChange={v => onMain("certain_per", v)} />
-										)}
-									</Field>
+										</Row>
+									)}
 
-									<Field label="Occupation">
-										<input className={inp} disabled={!canEdit}
+									<Row label="Occupation">
+										<input className={`${inpBare} ${WIDE}`} disabled={!canEdit}
 											value={main.position}
 											onChange={e => onMain("position", e.target.value)} />
-									</Field>
+									</Row>
 
-									<Field label="Address (Contact Person)">
-										<textarea className={`${inp} resize-none`} rows={2}
+									<Row label="Address">
+										<textarea className={`${inpBare} ${WIDE} resize-none`} rows={3}
 											disabled={!canEdit}
 											value={main.addr_con}
 											onChange={e => onMain("addr_con", e.target.value)} />
-									</Field>
+									</Row>
 
-									<div className="grid grid-cols-2 gap-3">
-										<Field label="City">
-											<input className={inp} disabled={!canEdit}
-												value={main.city_con}
-												onChange={e => onMain("city_con", e.target.value)} />
-										</Field>
-										<Field label="Post Code">
-											<input className={inp} disabled={!canEdit}
-												maxLength={5}
-												value={main.zipcode1}
-												onChange={e => onMain("zipcode1", e.target.value.replace(/\D/g, ""))} />
-										</Field>
-									</div>
+									<Row label="City">
+										<input className={`${inpBare} ${WIDE}`} disabled={!canEdit}
+											value={main.city_con}
+											onChange={e => onMain("city_con", e.target.value)} />
+									</Row>
 
-									<Field label="Contact Person Phone">
-										<input className={inp} disabled={!canEdit}
+									<Row label="Post Code">
+										<input className={`${inpBare} w-20 flex-none`} disabled={!canEdit}
+											maxLength={5} inputMode="numeric"
+											value={main.zipcode1}
+											onChange={e => onMain("zipcode1", e.target.value)} />
+									</Row>
+
+									<Row label="Contact Person Phone">
+										<input className={`${inpBare} ${W100}`} disabled={!canEdit}
+											inputMode="numeric"
 											value={main.phone_con}
 											onChange={e => onMain("phone_con", e.target.value)} />
-									</Field>
+									</Row>
 
-									<Field label="Email Address">
-										<input className={inp} type="email" disabled={!canEdit}
+									<Row label="Email Address">
+										<input className={`${inpBare} ${WIDE}`} disabled={!canEdit}
 											value={main.email_addr}
 											onChange={e => onMain("email_addr", e.target.value)} />
-									</Field>
+									</Row>
 
-									<Field label="Adm. Name">
-										<input className={inp} disabled={!canEdit}
+									<Row label="Adm. Name">
+										<input className={`${inpBare} ${WIDE}`} disabled={!canEdit}
 											value={main.adm_name}
 											onChange={e => onMain("adm_name", e.target.value)} />
-									</Field>
+									</Row>
 
-									<Field label="BPKB Staff">
-										<input className={inp} disabled={!canEdit}
+									<Row label="BPKB Staff">
+										<input className={`${inpBare} ${WIDE}`} disabled={!canEdit}
 											value={main.bpkbstaf}
 											onChange={e => onMain("bpkbstaf", e.target.value)} />
-									</Field>
+									</Row>
 
-									<Field label="Branch Manager">
-										<input className={inp} disabled={!canEdit}
+									<Row label="Branch Manager">
+										<input className={`${inpBare} ${WIDE}`} disabled={!canEdit}
 											value={main.branch_mgr}
 											onChange={e => onMain("branch_mgr", e.target.value)} />
-									</Field>
+									</Row>
 
-									<div className="pt-4 flex flex-wrap gap-3">
-										{canEdit && (
-											<button
-												onClick={handleSaveMain}
-												disabled={saving.main}
-												className={btnPrimary}
-											>
-												{saving.main
-													? "Saving…"
-													: mode === "AddCF" ? "Save" : "Update"}
-											</button>
-										)}
-										<button
-											onClick={goBack}
-											className={btnSecondary}
-										>
-											{canEdit ? "Cancel" : "Back"}
-										</button>
-									</div>
-
-									<StatusBanner msg={msgs.main} />
+									<Row>
+										<div className="flex flex-wrap gap-3 pt-4">
+											{canEdit && (
+												<button onClick={handleSaveMain} disabled={saving.main} className={btnPrimary}>
+													{saving.main ? "Saving…" : mode === "AddCF" ? "Save" : "Update"}
+												</button>
+											)}
+											{cancelBtn()}
+										</div>
+									</Row>
 								</div>
 
-								<div className="space-y-4 mt-8 lg:mt-0">
-									<p className="text-xs font-semibold text-[var(--app-text)] uppercase tracking-widest pb-2 border-b border-[var(--app-border)]">
-										Configuration
-									</p>
-
-									<Field label="Remark">
-										<input className={inp} disabled={!canEdit}
+								<div className="space-y-3 lg:pt-[3.25rem]">
+									<Row label="Remark" labelWidth="w-36">
+										<input className={`${inpBare} ${WIDE}`} disabled={!canEdit}
 											value={main.remark}
 											onChange={e => onMain("remark", e.target.value)} />
-									</Field>
+									</Row>
 
-									<Field label="Branch Name">
-										<select className={sel} disabled={!canEdit}
+									<Row label="Branch Name" labelWidth="w-36">
+										<select className={`${selBare} ${W273}`} disabled={!canEdit}
 											value={main.branch_cd}
 											onChange={e => onMain("branch_cd", e.target.value)}>
-											<option value="">Select…</option>
+											<option value="">Select</option>
 											{options.branches.map(o => (
 												<option key={o.value} value={o.value}>{o.label}</option>
 											))}
 										</select>
-									</Field>
+									</Row>
 
-									<Field label="Showroom Category">
-										<select className={sel} disabled={!canEdit}
+									<Row label="Showroom Category" labelWidth="w-36">
+										<select className={`${selBare} ${W273}`} disabled={!canEdit}
 											value={main.showroom_cat}
 											onChange={e => onMain("showroom_cat", e.target.value)}>
 											{options.showroom_cats.map(o => (
 												<option key={o.value} value={o.value}>{o.label}</option>
 											))}
 										</select>
-									</Field>
+									</Row>
 
-									<div className="pt-2 space-y-3 border-t border-[var(--app-border)]">
-										<p className="text-xs font-semibold text-[var(--app-text)] uppercase tracking-widest pt-2">
-											Audit
-										</p>
-										<ReadOnlyField label="Create By" value={main.create_by} />
-										<ReadOnlyField label="Create Date" value={main.create_date} />
-										{main.ca_lastupd && (
-											<>
-												<ReadOnlyField label="Update By" value={main.update_by} />
-												<ReadOnlyField label="Last Update" value={main.ca_lastupd} />
-											</>
-										)}
-									</div>
+									<Row label="Create By" labelWidth="w-36">
+										<input className={`${inpBare} ${W273}`} disabled readOnly value={main.create_by} />
+									</Row>
+
+									<Row label="Create Date" labelWidth="w-36">
+										<input className={`${inpBare} ${W273}`} disabled readOnly value={main.create_date} />
+									</Row>
+
+									{main.ca_lastupd && (
+										<>
+											<Row label="Update By" labelWidth="w-36">
+												<input className={`${inpBare} ${W273}`} disabled readOnly value={main.update_by} />
+											</Row>
+											<Row label="Last Update" labelWidth="w-36">
+												<input className={`${inpBare} ${W273}`} disabled readOnly value={main.ca_lastupd} />
+											</Row>
+										</>
+									)}
 								</div>
 							</div>
 						)}
 
 						{activeTab === "tax" && (
-							<div className="max-w-xl space-y-4">
+							<div className="max-w-4xl space-y-3">
+								<Row label="NPWP Type" labelWidth="w-60">
+									<select className={`${selBare} ${W100}`} disabled value="PT">
+										<option value="">Select</option>
+										<option value="00">No NPWP</option>
+										{(options.npwp_types ?? []).map(o => (
+											<option key={o.value} value={o.value}>{o.label}</option>
+										))}
+										{!(options.npwp_types ?? []).some(o => o.value === "PT") && (
+											<option value="PT">PT</option>
+										)}
+									</select>
+								</Row>
 
-								<div className="flex items-center gap-3 pb-2 border-b border-[var(--app-border)]">
-									<h2 className="text-sm font-semibold text-[var(--app-text)]">
-										Tax Information
-									</h2>
-									{taxLocked && (
-										<span className="text-xs bg-amber-100 text-amber-700 border
-                                     border-amber-200 px-2 py-0.5 rounded-full font-medium">
-											Locked — Tax Type set
-										</span>
-									)}
-									{!canEdit && !taxLocked && (
-										<span className="text-xs bg-[var(--app-surface-alt)] text-[var(--app-text)] border
-                                     border-[var(--app-border)] px-2 py-0.5 rounded-full">
-											View only
-										</span>
-									)}
-								</div>
-
-								<Field label="NPWP Type">
-									<input className={inp} readOnly
-										value="PT — Corporate" />
-								</Field>
-
-								<Field label="NPWP No.">
+								<Row label="NPWP No." labelWidth="w-60">
 									<div className="flex items-center gap-1 text-sm">
 										{[
 											{ len: 2, sep: "." },
@@ -1279,17 +1406,16 @@ const SupplierEntryPage: React.FC<SupplierEntryPageProps> = ({ suppId, mode: mod
 											acc.push(
 												<input
 													key={i}
-													className={`${inp} text-center`}
-													style={{ width: `${seg.len * 14 + 24}px` }}
+													className={`${inpBare} px-1 text-center`}
+													style={{ width: `${seg.len * 12 + 20}px` }}
 													maxLength={seg.len}
+													inputMode="numeric"
 													disabled={!canEdit || taxLocked}
-													value={tax.npwp_no.slice(start, start + seg.len)}
+													value={tax.npwp_no.slice(start, start + seg.len).trim()}
 													onChange={e => {
 														const v = e.target.value.replace(/\D/g, "").slice(0, seg.len);
-														const full = tax.npwp_no.padEnd(15, " ");
-														const next = (full.slice(0, start) + v).padEnd(
-															start + seg.len, " "
-														) + full.slice(start + seg.len);
+														const full = tax.npwp_no.padEnd(16, " ");
+														const next = full.slice(0, start) + v.padEnd(seg.len, " ") + full.slice(start + seg.len);
 														setTax(t => ({ ...t, npwp_no: next.trimEnd() }));
 													}}
 												/>
@@ -1299,520 +1425,388 @@ const SupplierEntryPage: React.FC<SupplierEntryPageProps> = ({ suppId, mode: mod
 											return acc;
 										}, [])}
 									</div>
-								</Field>
+								</Row>
 
-								<Field label="NPWP Detail">
-									<select className={sel} disabled value={tax.npwp_detail}>
-										<option value="">Select…</option>
+								<Row label="NPWP Detail" labelWidth="w-60">
+									<select className={`${selBare} ${W273}`} disabled value={tax.npwp_detail}>
+										<option value="">Select</option>
 										{options.npwp_details.map(o => (
 											<option key={o.value} value={o.value}>{o.label}</option>
 										))}
 									</select>
-								</Field>
+								</Row>
 
-								<Field label="NPWP Name">
-									<input className={inp} disabled={!canEdit || taxLocked}
+								<Row label="NPWP Name" labelWidth="w-60">
+									<input className={`${inpBare} ${WIDE}`} disabled={!canEdit || taxLocked}
 										value={tax.npwp_nm}
 										onChange={e => setTax(t => ({ ...t, npwp_nm: e.target.value }))} />
-								</Field>
+								</Row>
 
-								<Field label="NPWP Address">
-									<textarea className={`${inp} resize-none`} rows={2}
+								<Row label="NPWP Address" labelWidth="w-60">
+									<textarea className={`${inpBare} ${WIDE} resize-none`} rows={3}
 										disabled={!canEdit || taxLocked}
 										value={tax.npwp_addr}
 										onChange={e => setTax(t => ({ ...t, npwp_addr: e.target.value }))} />
-								</Field>
+								</Row>
 
-								<Field label="NPWP Province">
-									<select className={sel} disabled={!canEdit || taxLocked}
+								<Row label="NPWP Province" labelWidth="w-60">
+									<select className={`${selBare} ${W273}`} disabled={!canEdit || taxLocked}
 										value={tax.province} onChange={e => onTaxProvince(e.target.value)}>
-										<option value="">Select…</option>
+										<option value="">Select</option>
 										{options.provinces.map(o => (
 											<option key={o.value} value={o.value}>{o.label}</option>
 										))}
 									</select>
-								</Field>
+								</Row>
 
-								<Field label="NPWP City">
-									<select className={sel} disabled={!canEdit || taxLocked}
+								<Row label="NPWP City" labelWidth="w-60">
+									<select className={`${selBare} ${W273}`} disabled={!canEdit || taxLocked}
 										value={tax.city}
 										onChange={e => setTax(t => ({ ...t, city: e.target.value }))}>
-										<option value="">Select…</option>
+										<option value="">Select</option>
 										{citiesForProvince.map(o => (
 											<option key={o.value} value={o.value}>{o.label}</option>
 										))}
 									</select>
-								</Field>
+								</Row>
 
-								<Field label="NPWP Start">
-									<input className={inp} readOnly value="0" />
-								</Field>
+								<Row label="NPWP Start" labelWidth="w-60">
+									<input className={`${inpBare} w-[60px] flex-none text-center`} disabled readOnly value="0" />
+								</Row>
 
-								<Field label="PPN Status">
-									<select className={sel} disabled={!canEdit || taxLocked}
+								<Row label="PPN Status" labelWidth="w-60">
+									<select className={`${selBare} ${W273}`} disabled={!canEdit || taxLocked}
 										value={tax.ppnsts} onChange={e => onPpnSts(e.target.value)}>
-										<option value="">Select…</option>
+										<option value="">Select</option>
 										<option value="1">PPN</option>
 										<option value="0">Non PPN</option>
 									</select>
-								</Field>
+								</Row>
 
-								<Field label="PPN Start Date">
-									<input className={inp} readOnly value={tax.ppnstartdate}
-										placeholder="Auto-filled when PPN selected" />
-								</Field>
+								<Row label="PPN Start Date" labelWidth="w-60">
+									<input className={`${inpBare} ${W100}`} disabled readOnly value={tax.ppnstartdate} />
+								</Row>
 
-								<Field label="Tax Free (From → To)">
-									<div className="flex items-center gap-2">
-										<DateField className="flex-1" disabled={!canEdit || taxLocked}
+								<Row label="Tax Free" labelWidth="w-60">
+									<div className="flex flex-wrap items-center gap-2">
+										<DateField className={W100} disabled={!canEdit || taxLocked}
 											value={tax.taxfree}
 											onChange={v => setTax(t => ({ ...t, taxfree: v, taxfree2: "" }))} />
-										<span className="text-sm text-[var(--app-text)] shrink-0">to</span>
-										<DateField className="flex-1"
+										<span className="text-sm text-[var(--app-text)]">To</span>
+										<DateField className={W100}
 											disabled={!canEdit || taxLocked || !tax.taxfree}
 											minDate={parseDateString(tax.taxfree) ?? undefined}
 											value={tax.taxfree2}
 											onChange={v => setTax(t => ({ ...t, taxfree2: v }))} />
 									</div>
-								</Field>
+								</Row>
 
-								<Field label="Tax Type">
-									<select className={sel} disabled value={tax.pph}>
-										<option value="">—</option>
+								<Row label="Tax Type" labelWidth="w-60">
+									<select className={`${selBare} ${W273}`} disabled value={tax.pph}>
+										<option value="">Select</option>
 										{options.tax_types.map(o => (
 											<option key={o.value} value={o.value}>{o.label}</option>
 										))}
 									</select>
-								</Field>
+								</Row>
 
-								<Field label="Tax Rate">
+								<Row label="Tax Rate" labelWidth="w-60">
 									<div className="flex items-center gap-2">
-										<select className={`${sel} flex-1`} disabled value={tax.rate}>
+										<select className={`${selBare} ${W100}`} disabled value={tax.rate}>
+											<option value="">Select</option>
 											<option value="1">Progressive</option>
 											<option value="2">Flat</option>
 										</select>
-										<input className={`${inp} text-center`} style={{ width: "4rem", flex: "0 0 auto" }} readOnly value="2" />
-										<span className="text-sm text-[var(--app-text)] shrink-0">%</span>
+										<input className={`${inpBare} w-[60px] flex-none text-center`} disabled readOnly value="2" />
+										<span className="text-sm text-[var(--app-text)]">%</span>
 									</div>
-								</Field>
+								</Row>
 
-								<Field label="DPP">
+								<Row label="DPP" labelWidth="w-60">
 									<div className="flex items-center gap-2">
-										<input className={`${inp} w-16 text-center`} readOnly value={tax.dpp} />
-										<span className="text-sm text-[var(--app-text)]">% × Bruto</span>
+										<input className={`${inpBare} w-[60px] flex-none text-center`} disabled readOnly value={tax.dpp} />
+										<span className="text-sm text-[var(--app-text)]">% x Bruto</span>
 									</div>
-								</Field>
+								</Row>
 
-								<Field label="Correspondence Address for Withholding Tax Certificate Delivery">
-									<textarea className={`${inp} resize-none`} rows={3}
-										disabled={!canEdit}
+								<Row labelWidth="w-60" label={<>Correspondence Address for<br />Withholding Tax Certificate Delivery</>}>
+									<textarea className={`${inpBare} ${WIDE} resize-none`} rows={3}
+										disabled={!canEdit || taxLocked}
 										value={tax.kores_address}
-										onChange={e => setTax(t => ({
-											...t, kores_address: e.target.value,
-										}))} />
-								</Field>
+										onChange={e => setTax(t => ({ ...t, kores_address: e.target.value }))} />
+								</Row>
 
-								{tax.update_by && (
-									<div className="pt-2 space-y-3 border-t border-[var(--app-border)]">
-										<ReadOnlyField label="Update By" value={tax.update_by} />
-										<ReadOnlyField label="Update Date" value={tax.lastupdate} />
-									</div>
+								{tax.update_by && tax.lastupdate && (
+									<>
+										<Row label="Update By" labelWidth="w-60">
+											<input className={`${inpBare} ${W100}`} disabled readOnly value={tax.update_by} />
+										</Row>
+										<Row label="Update Date" labelWidth="w-60">
+											<input className={`${inpBare} ${W100}`} disabled readOnly value={tax.lastupdate} />
+										</Row>
+									</>
 								)}
 
-								<div className="pt-4 flex flex-wrap gap-3">
-									{!taxLocked && canEdit && (
-										<button
-											onClick={handleSaveTax}
-											disabled={saving.tax}
-											className={btnPrimary}
-										>
-											{saving.tax
-												? "Saving…"
-												: tax.is_saved ? "Update" : "Save"}
-										</button>
-									)}
-									<button
-										onClick={goBack}
-										className={btnSecondary}
-									>
-										{taxLocked || !canEdit ? "Back" : "Cancel"}
-									</button>
-								</div>
-
-								<StatusBanner msg={msgs.tax} />
+								<Row labelWidth="w-60">
+									<div className="flex flex-wrap gap-3 pt-4">
+										{taxLocked ? cancelBtn("Back") : (
+											<>
+												{canEdit && (
+													<button onClick={handleSaveTax} disabled={saving.tax} className={btnPrimary}>
+														{saving.tax ? "Saving…" : tax.is_saved ? "Update" : "Save"}
+													</button>
+												)}
+												{cancelBtn()}
+											</>
+										)}
+									</div>
+								</Row>
 							</div>
 						)}
 
-						{activeTab === "bank" && (() => {
-							const isEditing = bankEdit !== null;
-
-							const BankTable = ({ rows, title }: { rows: BankAccount[]; title: string }) => (
-								<div className="mb-6">
-									<h3 className="text-sm font-semibold text-[var(--app-text)] mb-2">{title}</h3>
-									<div className="overflow-x-auto rounded-lg border border-[var(--app-border)]">
-										<table className="w-full text-xs">
-											<thead className="bg-[var(--app-surface)]">
-												<tr>
-													{canEdit && <th className="py-2 px-3 text-left font-medium text-[var(--app-text)] w-20">Action</th>}
-													<th className="py-2 px-3 text-left font-medium text-[var(--app-text)]">Acc Name</th>
-													<th className="py-2 px-3 text-left font-medium text-[var(--app-text)]">Acc No</th>
-													<th className="py-2 px-3 text-left font-medium text-[var(--app-text)]">Bank</th>
-													<th className="py-2 px-3 text-left font-medium text-[var(--app-text)]">Branch</th>
-													<th className="py-2 px-3 text-left font-medium text-[var(--app-text)]">Benef. Type</th>
-													<th className="py-2 px-3 text-left font-medium text-[var(--app-text)]">Resident</th>
-													<th className="py-2 px-3 text-left font-medium text-[var(--app-text)]">Updated</th>
-													<th className="py-2 px-3 text-center font-medium text-[var(--app-text)]">Default</th>
-												</tr>
-											</thead>
-											<tbody className="divide-y divide-[var(--app-border)]">
-												{rows.length === 0 ? (
-													<tr><td colSpan={canEdit ? 9 : 8}
-														className="py-6 text-center text-[var(--app-text)]">No records</td></tr>
-												) : rows.map(r => (
-													<tr key={r.acc_no} className="hover:bg-[var(--app-surface)]">
-														{canEdit && (
-															<td className="py-2 px-3">
-																<div className="flex gap-1">
-																	<button onClick={() => handleBankEdit(r)}
-																		className="px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded text-xs font-medium transition-colors">
-																		Edit
-																	</button>
-																	<button onClick={() => handleBankDelete(r)}
-																		className="px-2 py-1 bg-red-50 hover:bg-red-100 text-red-600 rounded text-xs font-medium transition-colors">
-																		Del
-																	</button>
-																</div>
-															</td>
-														)}
-														<td className="py-2 px-3 text-[var(--app-text)] font-medium">{r.acc_name}</td>
-														<td className="py-2 px-3 font-mono text-[var(--app-text)]">{r.acc_no}</td>
-														<td className="py-2 px-3 text-[var(--app-text)]">{r.acc_bank_desc || r.acc_bank}</td>
-														<td className="py-2 px-3 text-[var(--app-text)]">{r.acc_bank_branch}</td>
-														<td className="py-2 px-3 text-[var(--app-text)]">{r.beneficiary_type_desc || r.beneficiary_type}</td>
-														<td className="py-2 px-3 text-[var(--app-text)]">{r.resident_status_desc || r.resident_status}</td>
-														<td className="py-2 px-3 text-[var(--app-text)]">{r.last_update}</td>
-														<td className="py-2 px-3 text-center">
-															{r.is_default
-																? <span className="text-green-600 font-bold text-base">✔</span>
-																: <span className="text-[var(--app-text)] opacity-40">–</span>}
-														</td>
-													</tr>
-												))}
-											</tbody>
-										</table>
-									</div>
-								</div>
-							);
-
-							return (
-								<div>
-									{canEdit && (
-										<div className="mb-6 p-4 border border-[var(--app-border)] rounded-xl bg-[var(--app-surface)]">
-											<h3 className="text-sm font-semibold text-[var(--app-text)] mb-4">
-												{isEditing ? `Edit Account — ${bankEdit!.acc_no}` : "Add New Account"}
-											</h3>
-											<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-												<Field label="Account Type" required>
-													<select className={sel} disabled={isEditing}
-														value={bankForm.acc_type}
-														onChange={e => setBankForm(f => ({ ...f, acc_type: e.target.value }))}>
-														<option value="">Select…</option>
-														<option value="D">Disbursement</option>
-														<option value="C">Commission</option>
-													</select>
-												</Field>
-												<Field label="Account Name" required>
-													<input className={inp}
-														value={bankForm.acc_name}
-														onChange={e => setBankForm(f => ({ ...f, acc_name: e.target.value }))} />
-												</Field>
-												<Field label="Account No">
-													<input className={inp}
-														readOnly={isEditing}
-														placeholder={isEditing ? "Cannot change Acc No" : ""}
-														value={bankForm.acc_no}
-														onChange={e => setBankForm(f => ({ ...f, acc_no: e.target.value }))} />
-												</Field>
-												<Field label="Bank" required>
-													<select className={sel}
-														value={bankForm.bank}
-														onChange={e => setBankForm(f => ({ ...f, bank: e.target.value }))}>
-														<option value="">Select…</option>
-														{(options.banks ?? []).map(o => (
-															<option key={o.value} value={o.value}>{o.label}</option>
-														))}
-													</select>
-												</Field>
-												<Field label="Bank Branch Name" required>
-													<input className={inp}
-														value={bankForm.bank_brch}
-														onChange={e => setBankForm(f => ({ ...f, bank_brch: e.target.value }))} />
-												</Field>
-												<Field label="Beneficiary Type (BI)" required>
-													<select className={sel}
-														value={bankForm.beneficiary_type}
-														onChange={e => setBankForm(f => ({ ...f, beneficiary_type: e.target.value }))}>
-														<option value="">Select…</option>
-														{(options.beneficiary_types ?? []).map(o => (
-															<option key={o.value} value={o.value}>{o.label}</option>
-														))}
-													</select>
-												</Field>
-												<Field label="Resident Status" required>
-													<select className={sel}
-														value={bankForm.resident_status}
-														onChange={e => setBankForm(f => ({ ...f, resident_status: e.target.value }))}>
-														<option value="">Select…</option>
-														{(options.resident_statuses ?? []).map(o => (
-															<option key={o.value} value={o.value}>{o.label}</option>
-														))}
-													</select>
-												</Field>
-												<Field label="Default">
-													<label className="flex items-center gap-2 pt-2 cursor-pointer select-none">
-														<input
-															type="checkbox"
-															className="sr-only"
-															checked={bankForm.is_default}
-															onChange={e => setBankForm(f => ({ ...f, is_default: e.target.checked }))}
-														/>
-														<span
-															aria-hidden="true"
-															className={`inline-flex h-5 w-5 items-center justify-center rounded border text-sm font-bold leading-none ${bankForm.is_default
-																? "bg-blue-600 border-blue-600 text-white"
-																: "bg-white border-[var(--app-border)] text-transparent"}`}
-														>
-															✔
-														</span>
-														<span className="text-sm text-[var(--app-text)]">Set as Default</span>
-													</label>
-												</Field>
-											</div>
-											<div className="mt-4 flex gap-3">
-												<button onClick={handleBankSave} disabled={saving.bank}
-													className={btnPrimary}>
-													{saving.bank ? "Saving…" : isEditing ? "Update" : "Save"}
+						{activeTab === "bank" && (
+							<div>
+								<div className="mb-6 max-w-3xl space-y-3">
+									<Row label="Account Type">
+										<select className={`${selBare} ${W273}`} disabled={!canEdit || isEditingBank}
+											value={bankForm.acc_type}
+											onChange={e => setBankForm(f => ({ ...f, acc_type: e.target.value }))}>
+											<option value="">Select</option>
+											<option value="D">Disbursement</option>
+											<option value="C">Commission</option>
+										</select>
+									</Row>
+									<Row label="Account Name">
+										<input className={`${inpBare} ${WIDE}`} disabled={!canEdit}
+											value={bankForm.acc_name}
+											onChange={e => setBankForm(f => ({ ...f, acc_name: e.target.value }))} />
+									</Row>
+									<Row label="Account No">
+										<input className={`${inpBare} ${WIDE}`}
+											disabled={!canEdit || isEditingBank}
+											maxLength={50}
+											value={bankForm.acc_no}
+											onChange={e => setBankForm(f => ({ ...f, acc_no: e.target.value }))} />
+									</Row>
+									<Row label="Bank">
+										<select className={`${selBare} ${W273}`} disabled={!canEdit}
+											value={bankForm.bank}
+											onChange={e => setBankForm(f => ({ ...f, bank: e.target.value }))}>
+											<option value="">Select</option>
+											{(options.banks ?? []).map(o => (
+												<option key={o.value} value={o.value}>{o.label}</option>
+											))}
+										</select>
+									</Row>
+									<Row label="Bank Branch Name">
+										<input className={`${inpBare} ${WIDE}`} disabled={!canEdit}
+											maxLength={200}
+											value={bankForm.bank_brch}
+											onChange={e => setBankForm(f => ({ ...f, bank_brch: e.target.value }))} />
+									</Row>
+									<Row label="Beneficiary Type (BI)">
+										<select className={`${selBare} ${W273}`} disabled={!canEdit}
+											value={bankForm.beneficiary_type}
+											onChange={e => setBankForm(f => ({ ...f, beneficiary_type: e.target.value }))}>
+											<option value="">Select</option>
+											{(options.beneficiary_types ?? []).map(o => (
+												<option key={o.value} value={o.value}>{o.label}</option>
+											))}
+										</select>
+									</Row>
+									<Row label="Resident Status">
+										<select className={`${selBare} ${W273}`} disabled={!canEdit}
+											value={bankForm.resident_status}
+											onChange={e => setBankForm(f => ({ ...f, resident_status: e.target.value }))}>
+											<option value="">Select</option>
+											{(options.resident_statuses ?? []).map(o => (
+												<option key={o.value} value={o.value}>{o.label}</option>
+											))}
+										</select>
+									</Row>
+									<Row label="Last Update">
+										<input className={`${inpBare} ${W100}`} disabled readOnly value={bankLastUpdate} />
+									</Row>
+									<Row label="Default">
+										<label className="flex items-center gap-2 pt-2 text-sm text-[var(--app-text)] cursor-pointer select-none">
+											<input type="checkbox" className="h-4 w-4 accent-blue-600"
+												disabled={!canEdit}
+												checked={bankForm.is_default}
+												onChange={e => setBankForm(f => ({ ...f, is_default: e.target.checked }))} />
+											Default
+										</label>
+									</Row>
+									<Row>
+										<div className="flex flex-wrap gap-3 pt-2">
+											{canEdit && (
+												<button onClick={handleBankSave} disabled={saving.bank} className={btnPrimary}>
+													{saving.bank ? "Saving…" : isEditingBank ? "Update" : "Save"}
 												</button>
-												<button className={btnSecondary}
-													onClick={() => { setBankForm(defBankForm); setBankEdit(null); setMsg("bank", undefined); }}>
-													Cancel
-												</button>
-											</div>
+											)}
+											<button type="button" onClick={handleBankCancel} className={btnSecondary}>Cancel</button>
 										</div>
-									)}
-
-									<BankTable rows={disbAccounts} title="Disbursement Accounts (D)" />
-									<BankTable rows={commAccounts} title="Commission Accounts (C)" />
-									<StatusBanner msg={msgs.bank} />
+									</Row>
 								</div>
-							);
-						})()}
+
+								<BankTable rows={disbAccounts} title="Disbursement Account" />
+								<BankTable rows={commAccounts} title="Commission Account" />
+							</div>
+						)}
 
 						{activeTab === "add" && (
-							<div className="max-w-sm space-y-4">
-								<h2 className="text-sm font-semibold text-[var(--app-text)] pb-2 border-b border-[var(--app-border)]">
-									Additional
-								</h2>
-								<Field label="Area">
-									<select className={sel} disabled={!canEdit}
+							<div className="max-w-2xl space-y-3">
+								<Heading>Additional</Heading>
+								<Row label="Area">
+									<select className={`${selBare} ${W273}`} disabled={!canEdit}
 										value={additional.bd_area}
 										onChange={e => setAdditional(a => ({ ...a, bd_area: e.target.value }))}>
-										<option value="">Select…</option>
+										<option value="">Select</option>
 										{(options.areas ?? []).map(o => (
 											<option key={o.value} value={o.value}>{o.label}</option>
 										))}
 									</select>
-								</Field>
-								<Field label="CMO">
-									<select className={sel} disabled={!canEdit}
+								</Row>
+								<Row label="CMO">
+									<select className={`${selBare} ${W273}`} disabled={!canEdit}
 										value={additional.cmo}
 										onChange={e => setAdditional(a => ({ ...a, cmo: e.target.value }))}>
-										<option value="">Select…</option>
+										<option value="">Select</option>
 										{(options.cmos ?? []).map(o => (
 											<option key={o.value} value={o.value}>{o.label}</option>
 										))}
 									</select>
-								</Field>
-								<Field label="Brand">
-									<select className={sel} disabled={!canEdit}
+								</Row>
+								<Row label="Brand">
+									<select className={`${selBare} ${W273}`} disabled={!canEdit}
 										value={additional.brand}
 										onChange={e => setAdditional(a => ({ ...a, brand: e.target.value }))}>
-										<option value="">Select…</option>
+										<option value="">Select</option>
 										{(options.brands ?? []).map(o => (
 											<option key={o.value} value={o.value}>{o.label}</option>
 										))}
 									</select>
-								</Field>
-								{canEdit && (
-									<div className="pt-2 flex gap-3">
-										<button onClick={handleSaveAdditional} disabled={saving.add}
-											className={btnPrimary}>
-											{saving.add ? "Saving…" : "Save"}
-										</button>
-										<button onClick={goBack}
-											className={btnSecondary}>Cancel</button>
+								</Row>
+								<Row>
+									<div className="flex flex-wrap gap-3 pt-2">
+										{canEdit && (
+											<button onClick={handleSaveAdditional} disabled={saving.add} className={btnPrimary}>
+												{saving.add ? "Saving…" : "Save"}
+											</button>
+										)}
+										{cancelBtn()}
 									</div>
-								)}
-								<StatusBanner msg={msgs.add} />
+								</Row>
 							</div>
 						)}
 
 						{activeTab === "dev" && (
-							<div className="space-y-6">
-								<div>
-									<h2 className="text-sm font-semibold text-[var(--app-text)] pb-2 border-b border-[var(--app-border)] mb-3">
-										Document Checklist
-									</h2>
-									<div className="overflow-x-auto rounded-lg border border-[var(--app-border)]">
-										<table className="w-full text-sm border-collapse">
-											<thead className="bg-[var(--app-surface)]">
+							<div className="space-y-4">
+								<div className="overflow-x-auto">
+									<table className="w-full border-collapse">
+										<thead>
+											<tr>
+												<th colSpan={3}
+													className="border border-[var(--app-border)] bg-[var(--app-surface)] px-3 py-2 text-left text-sm font-semibold text-[var(--app-text)]">
+													Document Checklist
+												</th>
+											</tr>
+											<tr className="bg-[var(--app-surface)]">
+												<th className={`${thCls} w-[97px]`}>Sdh Diterima</th>
+												<th className={`${thCls} w-[103px]`}>Blm Diterima</th>
+												<th className={`${thCls} text-left`}>Dokumen</th>
+											</tr>
+										</thead>
+										<tbody>
+											{deviItems.length === 0 ? (
 												<tr>
-													<th className="py-2 px-4 text-center font-medium text-[var(--app-text)] border-b border-[var(--app-border)] w-28">
-														Received
-													</th>
-													<th className="py-2 px-4 text-center font-medium text-[var(--app-text)] border-b border-[var(--app-border)] w-28">
-														Not Received
-													</th>
-													<th className="py-2 px-4 text-left font-medium text-[var(--app-text)] border-b border-[var(--app-border)]">
-														Document
-													</th>
+													<td colSpan={3} className={`${tdCls} py-4 text-red-600`}>Data Not Found..</td>
 												</tr>
-											</thead>
-											<tbody>
-												{deviItems.length === 0 ? (
-													<tr><td colSpan={3} className="py-8 text-center text-[var(--app-text)]">
-														No checklist items
-													</td></tr>
-												) : deviItems.map((item, idx) => (
-													<tr key={item.dev_cd}
-														className={idx % 2 === 0 ? "bg-[var(--app-card)]" : "bg-[var(--app-surface)]"}>
-														<td className="py-2 px-4 text-center border-b border-[var(--app-border)]">
-															<input type="radio"
-																name={`dev_${item.dev_cd}`}
-																disabled={!canEdit}
-																checked={item.is_check === "1"}
-																onChange={() => handleToggleDeviation(item.dev_cd, true)}
-																className="w-4 h-4 accent-green-600" />
-														</td>
-														<td className="py-2 px-4 text-center border-b border-[var(--app-border)]">
-															<input type="radio"
-																name={`dev_${item.dev_cd}`}
-																disabled={!canEdit}
-																checked={item.is_check !== "1"}
-																onChange={() => handleToggleDeviation(item.dev_cd, false)}
-																className="w-4 h-4 accent-red-500" />
-														</td>
-														<td className="py-2 px-4 text-[var(--app-text)] border-b border-[var(--app-border)]">
-															{item.description}
-														</td>
-													</tr>
-												))}
-											</tbody>
-										</table>
-									</div>
-									<p className="mt-2 text-xs text-[var(--app-text)] italic">
-										Copy KTP yang harus diterima oleh Genie adalah copy KTP yang nama pejabatnya
-										tertulis di Kartu Identitas Dealer.
-									</p>
+											) : deviItems.map(item => (
+												<tr key={item.dev_cd}>
+													<td className={tdCls}>
+														<input type="radio"
+															name={`dev_${item.dev_cd}`}
+															disabled={!canEdit}
+															checked={item.is_check === "1"}
+															onChange={() => handleToggleDeviation(item.dev_cd, true)}
+															className="h-4 w-4" />
+													</td>
+													<td className={tdCls}>
+														<input type="radio"
+															name={`dev_${item.dev_cd}`}
+															disabled={!canEdit}
+															checked={item.is_check !== "1"}
+															onChange={() => handleToggleDeviation(item.dev_cd, false)}
+															className="h-4 w-4" />
+													</td>
+													<td className={`${tdCls} text-left`}>{item.description}</td>
+												</tr>
+											))}
+										</tbody>
+									</table>
 								</div>
 
-								<div>
-									<h2 className="text-sm font-semibold text-[var(--app-text)] pb-2 border-b border-[var(--app-border)] mb-3">
-										Pertimbangan (Considerations)
-									</h2>
-									<div className="space-y-2">
-										{(["note1", "note2", "note3", "note4", "note5"] as const).map((k, i) => (
-											<textarea key={k} rows={1}
-												className={`${inp} resize-none`}
+								<p className="text-sm text-[var(--app-text)]">
+									Copy KTP yang harus diterima oleh Genie adalah copy KTP<br />
+									yang nama pejabatnya tertulis di Kartu Identitas Dealer
+								</p>
+
+								<div className="max-w-4xl space-y-2 pt-2">
+									{(["note1", "note2", "note3", "note4", "note5"] as const).map((k, i) => (
+										<Row key={k} label={i === 0 ? "Pertimbangan" : undefined} labelWidth="w-32">
+											<textarea rows={1} maxLength={250}
+												className={`${inp} resize-y`}
 												disabled={!canEdit}
 												value={devNotes[k]}
 												onChange={e => setDevNotes(n => ({ ...n, [k]: e.target.value }))} />
-										))}
-									</div>
+										</Row>
+									))}
+									<Row label="Janji CMO" labelWidth="w-32">
+										<textarea rows={3} maxLength={4000}
+											className={`${inp} resize-y`}
+											disabled={!canEdit}
+											value={devNotes.janji}
+											onChange={e => setDevNotes(n => ({ ...n, janji: e.target.value }))} />
+									</Row>
+									<Row labelWidth="w-32">
+										<div className="flex flex-wrap gap-3 pt-2">
+											{canEdit && (
+												<button onClick={handleSaveDevNotes} disabled={saving.dev} className={btnPrimary}>
+													{saving.dev ? "Saving…" : "Update"}
+												</button>
+											)}
+											{cancelBtn()}
+										</div>
+									</Row>
 								</div>
-
-								<div>
-									<h2 className="text-sm font-semibold text-[var(--app-text)] pb-2 border-b border-[var(--app-border)] mb-3">
-										Janji CMO (CMO Promise)
-									</h2>
-									<textarea className={`${inp} resize-none`} rows={4}
-										disabled={!canEdit}
-										value={devNotes.janji}
-										onChange={e => setDevNotes(n => ({ ...n, janji: e.target.value }))} />
-								</div>
-
-								{canEdit && (
-									<div className="flex gap-3">
-										<button onClick={handleSaveDevNotes} disabled={saving.dev}
-											className={btnPrimary}>
-											{saving.dev ? "Saving…" : "Update"}
-										</button>
-										<button onClick={goBack}
-											className={btnSecondary}>Cancel</button>
-									</div>
-								)}
-								<StatusBanner msg={msgs.dev} />
 							</div>
 						)}
 
 						{activeTab === "doc" && (
 							<div>
-								<h2 className="text-sm font-semibold text-[var(--app-text)] pb-2
-                               border-b border-[var(--app-border)] mb-5">
-									Upload Dealer Documents
-								</h2>
-
-								<div className="space-y-3">
-									{DEALER_DOCS.map(doc => {
-										const existing = docFiles[doc.key] || [];
-										const isUpl = uploading === doc.key;
-
-										return (
-											<div key={doc.key}
-												className="rounded-xl border border-[var(--app-border)] bg-[var(--app-card)] p-4 transition-colors hover:border-[var(--app-border)]">
-												<div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-													<div className="flex-shrink-0 sm:w-52">
-														<p className="text-sm font-medium text-[var(--app-text)]">{doc.label}</p>
-														{doc.hasLainnya && (
-															<input
-																className={`${inp} mt-1.5`}
-																placeholder="Keterangan…"
-																disabled={!canEdit}
-																value={docLainnya}
-																onChange={e => setDocLainnya(e.target.value)} />
+								<Heading>Upload Dealer File</Heading>
+								<table className="w-full border-collapse">
+									<tbody>
+										{DEALER_DOCS.map(doc => {
+											const existing = docFiles[doc.key] || [];
+											return (
+												<tr key={doc.key} className="border-b border-[var(--app-border)] align-top">
+													<td className="w-[45%] py-3 pr-4 text-sm text-[var(--app-text)]">
+														{doc.hasLainnya ? (
+															<div className="flex items-center gap-2">
+																<span>{doc.label}</span>
+																<input className={`${inpBare} ${W273}`}
+																	disabled={!canEdit}
+																	value={docLainnya}
+																	onChange={e => setDocLainnya(e.target.value)} />
+															</div>
+														) : doc.label}
+													</td>
+													<td className="w-[55%] py-3">
+														{canEdit && fileChooser(doc.key)}
+														{docErrors[doc.key] && (
+															<p className="mt-1.5 text-xs font-medium text-red-600">{docErrors[doc.key]}</p>
 														)}
-													</div>
-
-													<div className="min-w-0 flex-1">
-														{canEdit && (
-															<label className={[
-																"inline-flex items-center gap-1.5 cursor-pointer rounded-lg",
-																"border border-dashed border-blue-300 bg-blue-50 hover:bg-blue-100",
-																"px-3 py-1.5 text-xs text-blue-700 transition-colors",
-																isUpl ? "opacity-60 cursor-not-allowed" : "",
-															].join(" ")}>
-																<svg className={`w-4 h-4 ${isUpl ? "animate-spin" : ""}`}
-																	fill="none" viewBox="0 0 24 24" stroke="currentColor">
-																	{isUpl
-																		? <path strokeLinecap="round" strokeLinejoin="round"
-																			strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001
-                                                                                8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003
-                                                                                8.003 0 01-15.357-2m15.357 2H15" />
-																		: <path strokeLinecap="round" strokeLinejoin="round"
-																			strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />}
-																</svg>
-																{isUpl ? "Uploading…" : "Choose File(s)"}
-																<input type="file" multiple className="hidden"
-																	disabled={isUpl}
-																	onChange={e => {
-																		if (e.target.files?.length) {
-																			handleFileUpload(doc.key, e.target.files);
-																			e.target.value = "";
-																		}
-																	}} />
-															</label>
-														)}
-
 														{existing.length > 0 ? (
 															<div className={`flex flex-wrap gap-2 ${canEdit ? "mt-2.5" : ""}`}>
 																{existing.map(f => {
@@ -1821,22 +1815,14 @@ const SupplierEntryPage: React.FC<SupplierEntryPageProps> = ({ suppId, mode: mod
 																		<div key={f.id}
 																			className="flex items-center gap-2 rounded-lg border border-[var(--app-border)] bg-[var(--app-surface)] px-2.5 py-1.5">
 																			<div className="flex flex-shrink-0 items-center gap-1.5">
-																				<button
-																					type="button"
-																					onClick={() => handleFilePreview(f)}
-																					title="View file"
-																					className={FILE_ACTION_BTN}
-																				>
+																				<button type="button" onClick={() => handleFilePreview(f)}
+																					title="View file" className={FILE_ACTION_BTN}>
 																					<EyeIcon />
 																					View
 																				</button>
-																				<button
-																					type="button"
-																					onClick={() => handleFileDownload(f)}
-																					title="Download file"
-																					disabled={downloading === f.id}
-																					className={FILE_ACTION_BTN}
-																				>
+																				<button type="button" onClick={() => downloadFileById(f.id)}
+																					title="Download file" disabled={downloading === f.id}
+																					className={FILE_ACTION_BTN}>
 																					<DownloadIcon />
 																					{downloading === f.id ? "Downloading…" : "Download"}
 																				</button>
@@ -1848,11 +1834,8 @@ const SupplierEntryPage: React.FC<SupplierEntryPageProps> = ({ suppId, mode: mod
 																				<span className="whitespace-nowrap text-[11px] text-[var(--app-text)]">{f.created_date}</span>
 																			)}
 																			{canEdit && (
-																				<button
-																					onClick={() => handleFileDelete(f.id)}
-																					title="Delete"
-																					className="text-[var(--app-text)] opacity-50 transition-colors hover:text-red-500 hover:opacity-100"
-																				>
+																				<button onClick={() => handleFileDelete(f.id)} title="Delete"
+																					className="text-[var(--app-text)] opacity-50 transition-colors hover:text-red-500 hover:opacity-100">
 																					<svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
 																						<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
 																					</svg>
@@ -1865,48 +1848,32 @@ const SupplierEntryPage: React.FC<SupplierEntryPageProps> = ({ suppId, mode: mod
 														) : !canEdit ? (
 															<span className="text-xs italic text-[var(--app-text)]">No file uploaded</span>
 														) : null}
-													</div>
-												</div>
-											</div>
-										);
-									})}
-								</div>
-
-								<StatusBanner msg={msgs.doc} />
+													</td>
+												</tr>
+											);
+										})}
+									</tbody>
+								</table>
 							</div>
 						)}
 
 						{activeTab === "notes" && (
-							<div className="max-w-2xl">
-								<h2 className="text-sm font-semibold text-[var(--app-text)] pb-2 border-b border-[var(--app-border)] mb-4">
-									Additional Notes
-								</h2>
+							<div>
+								<Heading>Additional Notes</Heading>
 								<textarea
 									value={notes}
-									disabled={!canEdit}
+									disabled={!notesCanEdit}
 									onChange={e => setNotes(e.target.value)}
-									rows={10}
-									className={`${inp} resize-none font-sans`}
-									placeholder={canEdit ? "Enter additional notes…" : ""}
+									className={`${inp} h-[150px] resize-y font-sans text-xs`}
 								/>
-								{canEdit && (
-									<div className="mt-4 flex gap-3">
-										<button
-											onClick={handleSaveNotes}
-											disabled={savingNotes}
-											className={btnPrimary}
-										>
-											{savingNotes ? "Saving…" : notes ? "Update" : "Save"}
+								<div className="mt-4 flex justify-center gap-3">
+									{notesCanEdit && (
+										<button onClick={handleSaveNotes} disabled={saving.notes} className={btnPrimary}>
+											{saving.notes ? "Saving…" : notesSaved ? "Update" : "Save"}
 										</button>
-										<button
-											onClick={goBack}
-											className={btnSecondary}
-										>
-											Cancel
-										</button>
-									</div>
-								)}
-								<StatusBanner msg={msgs.notes} />
+									)}
+									{cancelBtn()}
+								</div>
 							</div>
 						)}
 

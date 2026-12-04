@@ -1,8 +1,9 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import api from '@/shared/api/axiosInstance';
 import { isImageFile } from '@/shared/constants/DefaultValue';
 import { useOptions } from '@/shared/hooks/useOptions';
+import AsOfDatePicker from '@/shared/components/AsOfDatePickerComponent';
 
 type Mode = "Add" | "Edit" | "View";
 type Tab = "main" | "pic" | "bank" | "tax" | "doc" | "notes";
@@ -136,12 +137,14 @@ const cls = {
 	btn: "px-4 py-1.5 rounded-lg text-sm font-medium transition-colors",
 };
 
-function FieldRow({ label, children, hidden, required }:
-	{ label: string; children: React.ReactNode; hidden?: boolean; required?: boolean }) {
+const inpBare = cls.inp.replace("w-full ", "");
+
+function FieldRow({ label, children, hidden, required, left }:
+	{ label: string; children: React.ReactNode; hidden?: boolean; required?: boolean; left?: boolean }) {
 	if (hidden) return null;
 	return (
 		<div className="flex items-start gap-3 py-2 border-b border-[var(--app-border)] last:border-0">
-			<label className="w-40 text-sm text-[var(--app-text)] flex-shrink-0 pt-1.5 text-right">
+			<label className={`w-40 text-sm text-[var(--app-text)] flex-shrink-0 pt-1.5 ${left ? "text-left" : "text-right"}`}>
 				{label}{required && <span className="text-red-500 ml-0.5">*</span>}
 			</label>
 			<div className="flex-1">{children}</div>
@@ -159,10 +162,59 @@ function SelectField({ opts, value, onChange, disabled, placeholder = "Select" }
 	);
 }
 
+const dateFieldClass =
+	"text-[var(--app-text)] [&_label]:!text-[var(--app-text)] [&_input]:!bg-white " +
+	"[&_input]:!text-slate-900 [&_input]:![color-scheme:light] [&_input]:!w-full";
+
+const parseDateString = (val: string): Date | null => {
+	const raw = String(val ?? "").trim();
+	if (!raw) return null;
+	const dmy = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/.exec(raw);
+	const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(raw);
+	let year: number, month: number, day: number;
+	if (dmy) {
+		day = Number(dmy[1]); month = Number(dmy[2]); year = Number(dmy[3]);
+	} else if (iso) {
+		year = Number(iso[1]); month = Number(iso[2]); day = Number(iso[3]);
+	} else {
+		return null;
+	}
+	const d = new Date(year, month - 1, day);
+	if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) return null;
+	return d;
+};
+
+const toDmy = (d: Date): string =>
+	`${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`;
+
+function DateField({ value, onChange, disabled, minDate, className = "" }: {
+	value: string; onChange: (v: string) => void;
+	disabled?: boolean; minDate?: Date; className?: string;
+}) {
+	if (disabled) {
+		return (
+			<input className={`${cls.inp} ${className}`} disabled readOnly
+				placeholder="dd-mm-yyyy" value={value} />
+		);
+	}
+	return (
+		<div className={`${dateFieldClass} ${className}`}>
+			<AsOfDatePicker
+				label=""
+				format="DD-MM-YYYY"
+				placeholder="dd-mm-yyyy"
+				value={parseDateString(value)}
+				onChange={(d: Date | null) => onChange(d ? toDmy(d) : "")}
+				minDate={minDate}
+			/>
+		</div>
+	);
+}
+
 function Msg({ msg }: { msg?: { type: "success" | "error"; text: string } }) {
 	if (!msg) return null;
 	return (
-		<div className={`mt-3 p-3 rounded-lg text-sm ${msg.type === "success"
+		<div className={`mt-3 p-3 rounded-lg text-sm whitespace-pre-line ${msg.type === "success"
 			? "bg-green-50 border border-green-200 text-green-800"
 			: "bg-red-50 border border-red-200 text-red-800"}`}>
 			{msg.text}
@@ -237,6 +289,13 @@ function FilePreviewModal({ state, onClose }: { state: FilePreviewState; onClose
 	);
 }
 
+type SaveResult = string | null;
+
+const snapKey = (value: unknown): string => JSON.stringify(value);
+
+const apiError = (e: any, fallback: string): string =>
+	e?.response?.data?.message || fallback;
+
 const SalesEntryPage: React.FC = () => {
 	const navigate = useNavigate();
 	const [searchParams] = useSearchParams();
@@ -264,6 +323,8 @@ const SalesEntryPage: React.FC = () => {
 	const [tax, setTax] = useState<TaxForm>(defTax);
 
 	const [saving, setSaving] = useState<Partial<Record<Tab, boolean>>>({});
+	const [snap, setSnap] = useState<Partial<Record<Tab, string>>>({ bank: snapKey(defBankForm) });
+	const loadedTabs = useRef<Set<Tab>>(new Set());
 	const [msgs, setMsgs] = useState<Partial<Record<Tab, { type: "success" | "error"; text: string }>>>({});
 
 	const [filesByType, setFilesByType] = useState<Record<string, SalesFile[]>>({});
@@ -319,30 +380,44 @@ const SalesEntryPage: React.FC = () => {
 			.catch(() => setCmoList([]));
 	}, []);
 
-	const loadFiles = useCallback(async () => {
-		if (!currentSno) return;
+	const markSaved = useCallback((tab: Tab, value: unknown) => {
+		setSnap(s => ({ ...s, [tab]: snapKey(value) }));
+	}, []);
+
+	const loadFiles = useCallback(async (): Promise<boolean> => {
+		if (!currentSno) return false;
 		try {
 			const r = await api.get(`/MasterData/sales-entry/${currentSno}/files`);
 			setFilesByType(r.data.files || {});
 			setLainnya(r.data.lainnya || "");
+			return true;
 		} catch {
 			setMsgs(m => ({ ...m, doc: { type: "error", text: "Failed to load files." } }));
+			return false;
 		}
 	}, [currentSno]);
 
-	const loadNotes = useCallback(async () => {
-		if (!currentSno) return;
+	const loadNotes = useCallback(async (): Promise<boolean> => {
+		if (!currentSno) return false;
 		try {
 			const r = await api.get(`/MasterData/sales-entry/${currentSno}/notes`);
-			setNotes(r.data.notes || "");
+			const next: string = r.data.notes || "";
+			setNotes(next);
+			markSaved("notes", next);
+			return true;
 		} catch {
 			setMsgs(m => ({ ...m, notes: { type: "error", text: "Failed to load notes." } }));
+			return false;
 		}
-	}, [currentSno]);
+	}, [currentSno, markSaved]);
 
 	useEffect(() => {
-		if (activeTab === "doc" && currentSno) loadFiles();
-		if (activeTab === "notes" && currentSno) loadNotes();
+		if (!currentSno) return;
+		const loaders: Partial<Record<Tab, () => Promise<boolean>>> = { doc: loadFiles, notes: loadNotes };
+		const load = loaders[activeTab];
+		if (!load || loadedTabs.current.has(activeTab)) return;
+		loadedTabs.current.add(activeTab);
+		load().then(ok => { if (!ok) loadedTabs.current.delete(activeTab); });
 	}, [activeTab, currentSno, loadFiles, loadNotes]);
 
 	useEffect(() => {
@@ -350,16 +425,36 @@ const SalesEntryPage: React.FC = () => {
 			api.get(`/MasterData/sales-entry/${salesNo0}`)
 				.then(r => {
 					const d = r.data;
-					setMain({ ...defMain, ...d.main });
-					if (d.pic) setPic(p => ({ ...p, ...d.pic }));
+					const nextMain: MainForm = { ...defMain, ...d.main };
+					const nextPic: PicForm = { ...defPic, ...(d.pic || {}) };
+					const nextTax: TaxForm = { ...defTax, ...(d.tax || {}) };
+					setMain(nextMain);
+					setPic(nextPic);
+					setTax(nextTax);
 					if (d.banks) setBanks(d.banks);
-					if (d.tax) setTax(t => ({ ...t, ...d.tax }));
+					setSnap(s => ({
+						...s,
+						main: snapKey(nextMain),
+						pic: snapKey(nextPic),
+						tax: snapKey(nextTax),
+					}));
 					loadCmo(d.main.branch || "");
 				})
 				.catch(() =>
 					setMsgs(m => ({ ...m, main: { type: "error", text: "Failed to load sales data." } })));
 		}
 	}, [mode, salesNo0, loadCmo]);
+
+	const reloadMain = async () => {
+		try {
+			const r = await api.get(`/MasterData/sales-entry/${currentSno}`);
+			const next: MainForm = { ...defMain, ...r.data.main };
+			setMain(next);
+			markSaved("main", next);
+		} catch {
+			markSaved("main", main);
+		}
+	};
 
 	const setMsg = (tab: Tab, msg: { type: "success" | "error"; text: string } | undefined) =>
 		setMsgs(m => ({ ...m, [tab]: msg }));
@@ -382,60 +477,105 @@ const SalesEntryPage: React.FC = () => {
 				next.exp_date = "0";
 			}
 
-			if (field === "branch") loadCmo(val);
 			return next;
 		});
 	};
 
+	const onBranch = (val: string) => {
+		setMain(f => ({ ...f, branch: val, cmo_name: "", ...(mode === "Add" ? { sales_no: "" } : {}) }));
+		loadCmo(val);
+		if (mode === "Add" && val) {
+			api.get("/MasterData/sales-entry/next-sales-no", { params: { branch_cd: val } })
+				.then(r => setMain(f => (f.branch === val ? { ...f, sales_no: r.data.sales_no || "" } : f)))
+				.catch(() => undefined);
+		}
+	};
+
+	const mainErrors = (adding: boolean): string[] => {
+		const errs: string[] = [];
+		if (!main.sal_type) errs.push("Please select Sales Type");
+		else if (main.sal_type === "PT" && !main.broker) errs.push("Please select Broker Type");
+		if (!main.branch) errs.push("Sales/Broker No. is empty, please choose branch");
+		if (!main.name.trim()) errs.push("Name must not empty");
+		if (adding && showPersonal && main.exp_date === "1") {
+			const validDt = parseDateString(main.certain_per);
+			const today = new Date();
+			today.setHours(0, 0, 0, 0);
+			if (!validDt || validDt <= today) errs.push("ID Valid Date not valid");
+		}
+		return errs;
+	};
+
+	const saveMainEdit = async (): Promise<SaveResult> => {
+		const errs = mainErrors(false);
+		if (errs.length) return errs.join("\n");
+		try {
+			const r = await api.put(`/MasterData/sales-entry/${currentSno}`, main);
+			if (!r.data.success) return r.data.message || "Update failed.";
+			await reloadMain();
+			return null;
+		} catch (e) {
+			return apiError(e, "An error occurred. Please try again.");
+		}
+	};
+
 	const handleSaveMain = async () => {
-		if (!main.name || !main.branch || !main.sal_type) {
-			setMsg("main", { type: "error", text: "Name, Branch, and Sales Type are required." });
+		if (mode !== "Add") {
+			setSaving(s => ({ ...s, main: true }));
+			setMsg("main", undefined);
+			const err = await saveMainEdit();
+			setSaving(s => ({ ...s, main: false }));
+			setMsg("main", err
+				? { type: "error", text: err }
+				: { type: "success", text: "Main tab updated successfully." });
+			return;
+		}
+		const errs = mainErrors(true);
+		if (errs.length) {
+			setMsg("main", { type: "error", text: errs.join("\n") });
 			return;
 		}
 		setSaving(s => ({ ...s, main: true }));
 		setMsg("main", undefined);
 		try {
-			if (mode === "Add") {
-				const r = await api.post("/MasterData/sales-entry", main);
-				if (r.data.success) {
-					const sno = r.data.sales_no;
-					setCurrentSno(sno);
-					setMain(f => ({ ...f, sales_no: sno }));
-					setMode("Edit");
-					setMsg("main", { type: "success", text: `Sales created successfully. Sales No: ${sno}` });
-					navigate(`/sales-entry?id=Edit&salesno=${sno}&sal_type=${main.sal_type}&broker=${main.broker}${menuId ? `&menu_id=${menuId}` : ""}`, { replace: true });
-				} else {
-					setMsg("main", { type: "error", text: r.data.message || "Save failed." });
-				}
+			const r = await api.post("/MasterData/sales-entry", main);
+			if (r.data.success) {
+				const sno = r.data.sales_no;
+				setCurrentSno(sno);
+				setMain(f => ({ ...f, sales_no: sno }));
+				setMode("Edit");
+				setMsg("main", { type: "success", text: `Sales created successfully. Sales No: ${sno}` });
+				navigate(`/sales-entry?id=Edit&salesno=${sno}&sal_type=${main.sal_type}&broker=${main.broker}${menuId ? `&menu_id=${menuId}` : ""}`, { replace: true });
 			} else {
-				const r = await api.put(`/MasterData/sales-entry/${currentSno}`, main);
-				if (r.data.success) {
-					setMsg("main", { type: "success", text: "Main tab updated successfully." });
-				} else {
-					setMsg("main", { type: "error", text: r.data.message || "Update failed." });
-				}
+				setMsg("main", { type: "error", text: r.data.message || "Save failed." });
 			}
-		} catch {
-			setMsg("main", { type: "error", text: "An error occurred. Please try again." });
+		} catch (e) {
+			setMsg("main", { type: "error", text: apiError(e, "An error occurred. Please try again.") });
 		} finally {
 			setSaving(s => ({ ...s, main: false }));
+		}
+	};
+
+	const savePicData = async (): Promise<SaveResult> => {
+		try {
+			const method = pic.cont_idcard ? "put" : "post";
+			const r = await api[method](`/MasterData/sales-entry/${currentSno}/pic`, { ...pic, sal_type: main.sal_type });
+			if (!r.data.success) return r.data.message || "Save failed.";
+			markSaved("pic", pic);
+			return null;
+		} catch (e) {
+			return apiError(e, "An error occurred.");
 		}
 	};
 
 	const handleSavePic = async () => {
 		setSaving(s => ({ ...s, pic: true }));
 		setMsg("pic", undefined);
-		try {
-			const method = pic.cont_idcard ? "put" : "post";
-			const r = await api[method](`/MasterData/sales-entry/${currentSno}/pic`, { ...pic, sal_type: main.sal_type });
-			setMsg("pic", r.data.success
-				? { type: "success", text: "PIC saved successfully." }
-				: { type: "error", text: r.data.message || "Save failed." });
-		} catch {
-			setMsg("pic", { type: "error", text: "An error occurred." });
-		} finally {
-			setSaving(s => ({ ...s, pic: false }));
-		}
+		const err = await savePicData();
+		setSaving(s => ({ ...s, pic: false }));
+		setMsg("pic", err
+			? { type: "error", text: err }
+			: { type: "success", text: "PIC saved successfully." });
 	};
 
 	const loadBanks = useCallback(async () => {
@@ -448,30 +588,42 @@ const SalesEntryPage: React.FC = () => {
 		if (activeTab === "bank" && currentSno) loadBanks();
 	}, [activeTab, currentSno, loadBanks]);
 
-	const handleAddBank = async () => {
+	const currentDefault = banks.find(b => b.is_default && b.acc_no !== bankEdit);
+
+	const saveBankData = async (): Promise<SaveResult> => {
 		if (!bankForm.acc_no || !bankForm.acc_name || !bankForm.bank) {
-			setMsg("bank", { type: "error", text: "Account No., Name, and Bank are required." });
-			return;
+			return "Account No., Name, and Bank are required.";
 		}
-		setSaving(s => ({ ...s, bank: true }));
-		setMsg("bank", undefined);
 		try {
 			const r = bankEdit !== null
 				? await api.put(`/MasterData/sales-entry/${currentSno}/bank-accounts/${bankEdit}`, bankForm)
 				: await api.post(`/MasterData/sales-entry/${currentSno}/bank-accounts`, bankForm);
-			if (r.data.success) {
-				setBankForm(defBankForm);
-				setBankEdit(null);
-				await loadBanks();
-				setMsg("bank", { type: "success", text: bankEdit ? "Bank account updated." : "Bank account added." });
-			} else {
-				setMsg("bank", { type: "error", text: r.data.message || "Save failed." });
-			}
-		} catch {
-			setMsg("bank", { type: "error", text: "An error occurred." });
-		} finally {
-			setSaving(s => ({ ...s, bank: false }));
+			if (!r.data.success) return r.data.message || "Save failed.";
+			setBankForm(defBankForm);
+			setBankEdit(null);
+			markSaved("bank", defBankForm);
+			await loadBanks();
+			return null;
+		} catch (e) {
+			return apiError(e, "An error occurred.");
 		}
+	};
+
+	const handleAddBank = async () => {
+		const wasEditing = bankEdit !== null;
+		setSaving(s => ({ ...s, bank: true }));
+		setMsg("bank", undefined);
+		const err = await saveBankData();
+		setSaving(s => ({ ...s, bank: false }));
+		setMsg("bank", err
+			? { type: "error", text: err }
+			: { type: "success", text: wasEditing ? "Bank account updated." : "Bank account added." });
+	};
+
+	const resetBankForm = () => {
+		setBankEdit(null);
+		setBankForm(defBankForm);
+		markSaved("bank", defBankForm);
 	};
 
 	const handleDeleteBank = async (accNo: string) => {
@@ -486,33 +638,47 @@ const SalesEntryPage: React.FC = () => {
 	};
 
 	const handleEditBank = (b: BankAccount) => {
-		setBankEdit(b.acc_no);
-		setBankForm({
+		const form: BankForm = {
 			acc_no: b.acc_no, acc_name: b.acc_name, bank: b.bank,
 			bank_branch: b.bank_branch, beneficiary_type: b.beneficiary_type,
 			resident_status: b.resident_status, is_default: b.is_default,
-		});
+		};
+		setBankEdit(b.acc_no);
+		setBankForm(form);
+		markSaved("bank", form);
 	};
 
-	const handleSaveTax = async () => {
-		setSaving(s => ({ ...s, tax: true }));
-		setMsg("tax", undefined);
+	const saveTaxData = async (): Promise<SaveResult> => {
 		try {
 			const method = tax.is_saved ? "put" : "post";
 			const r = await api[method](`/MasterData/sales-entry/${currentSno}/tax`, {
 				...tax, sal_type: main.sal_type, gender: main.gender,
 			});
-			if (r.data.success) {
-				setTax(t => ({ ...t, is_saved: true }));
-				setMsg("tax", { type: "success", text: "Tax information saved." });
-			} else {
-				setMsg("tax", { type: "error", text: r.data.message || "Save failed." });
-			}
-		} catch {
-			setMsg("tax", { type: "error", text: "An error occurred." });
-		} finally {
-			setSaving(s => ({ ...s, tax: false }));
+			if (!r.data.success) return r.data.message || "Save failed.";
+			const next: TaxForm = {
+				...tax,
+				is_saved: true,
+				pph: r.data.pph ?? tax.pph,
+				rate: r.data.rate ?? tax.rate,
+				update_by: r.data.update_by ?? tax.update_by,
+				lastupdate: r.data.lastupdate ?? tax.lastupdate,
+			};
+			setTax(next);
+			markSaved("tax", next);
+			return null;
+		} catch (e) {
+			return apiError(e, "An error occurred.");
 		}
+	};
+
+	const handleSaveTax = async () => {
+		setSaving(s => ({ ...s, tax: true }));
+		setMsg("tax", undefined);
+		const err = await saveTaxData();
+		setSaving(s => ({ ...s, tax: false }));
+		setMsg("tax", err
+			? { type: "error", text: err }
+			: { type: "success", text: "Tax information saved." });
 	};
 
 	const onTaxNpwpType = (val: string) => {
@@ -575,20 +741,41 @@ const SalesEntryPage: React.FC = () => {
 		}
 	};
 
+	const saveNotesData = async (): Promise<SaveResult> => {
+		try {
+			const r = await api.post(`/MasterData/sales-entry/${currentSno}/notes`, { notes });
+			if (!r.data.success) return r.data.message || "Save failed.";
+			markSaved("notes", notes);
+			return null;
+		} catch (e) {
+			return apiError(e, "An error occurred.");
+		}
+	};
+
 	const handleSaveNotes = async () => {
 		setSavingNotes(true);
 		setMsg("notes", undefined);
-		try {
-			const r = await api.post(`/MasterData/sales-entry/${currentSno}/notes`, { notes });
-			setMsg("notes", r.data.success
-				? { type: "success", text: "Notes saved successfully." }
-				: { type: "error", text: r.data.message || "Save failed." });
-		} catch {
-			setMsg("notes", { type: "error", text: "An error occurred." });
-		} finally {
-			setSavingNotes(false);
-		}
+		const err = await saveNotesData();
+		setSavingNotes(false);
+		setMsg("notes", err
+			? { type: "error", text: err }
+			: { type: "success", text: "Notes saved successfully." });
 	};
+
+	const isDirty = (tab: Tab, value: unknown) =>
+		snap[tab] !== undefined && snap[tab] !== snapKey(value);
+
+	const trackChanges = !isView && mode !== "Add" && mainSaved;
+
+	const dirtyTabs: Tab[] = trackChanges
+		? ([
+			isDirty("main", main) && "main",
+			showPicTab && isDirty("pic", pic) && "pic",
+			isDirty("bank", bankForm) && "bank",
+			isDirty("tax", tax) && "tax",
+			isDirty("notes", notes) && "notes",
+		].filter(Boolean) as Tab[])
+		: [];
 
 	if (!options) return <div className="p-8 text-center text-[var(--app-text)]">Loading form…</div>;
 
@@ -635,6 +822,9 @@ const SalesEntryPage: React.FC = () => {
                 		`}
 							>
 								{t.label}
+								{dirtyTabs.includes(t.id) && (
+									<span className="ml-1.5 inline-block h-2 w-2 rounded-full bg-amber-500 align-middle" title="Unsaved changes" />
+								)}
 							</button>
 						))}
 					</div>
@@ -646,71 +836,70 @@ const SalesEntryPage: React.FC = () => {
 								<h2 className="text-base font-semibold text-[var(--app-text)] mb-4 pb-2 border-b border-[var(--app-border)]">SALES</h2>
 								<div className="space-y-0">
 
-									<FieldRow label="Sales Type" required>
+									<FieldRow left label="Sales Type" required>
 										<SelectField opts={options.sales_types} value={main.sal_type}
 											onChange={v => onMain("sal_type", v)} disabled={isView}
 											placeholder="Select Sales Type" />
 									</FieldRow>
 
-									<FieldRow label="Broker Type" hidden={!showBroker}>
+									<FieldRow left label="Broker Type" hidden={!showBroker} required>
 										<SelectField opts={options.broker_types} value={main.broker}
 											onChange={v => onMain("broker", v)} disabled={isView}
 											placeholder="Select Broker Type" />
 									</FieldRow>
 
-									<FieldRow label="Status">
+									<FieldRow left label="Status">
 										<SelectField opts={[{ value: "A", label: "Active" }, { value: "I", label: "Inactive" }]}
 											value={main.status} onChange={v => onMain("status", v)} disabled={isView} />
 									</FieldRow>
 
-									<FieldRow label="Branch" required>
+									<FieldRow left label="Branch" required>
 										<SelectField opts={options.branches} value={main.branch}
-											onChange={v => onMain("branch", v)} disabled={isView}
+											onChange={onBranch} disabled={isView}
 											placeholder="Select Branch" />
 									</FieldRow>
 
-									<FieldRow label="CMO Name">
+									<FieldRow left label="CMO Name">
 										<SelectField opts={cmoList} value={main.cmo_name}
 											onChange={v => onMain("cmo_name", v)} disabled={isView}
 											placeholder="Select CMO" />
 									</FieldRow>
 
-									<FieldRow label="Sales / Broker No.">
-										<input value={main.sales_no || (mode === "Add" ? "(assigned on save)" : "")}
-											readOnly className={cls.inp} />
+									<FieldRow left label="Sales/Broker No.">
+										<input value={main.sales_no} disabled className={cls.inp} />
 									</FieldRow>
 
-									<FieldRow label="Initial Sales No." hidden={!main.initial_sales_no}>
-										<input value={main.initial_sales_no} readOnly className={cls.inp} />
+									<FieldRow left label="Initial Sales No.">
+										<input value={main.initial_sales_no} disabled className={cls.inp} />
 									</FieldRow>
 
-									<FieldRow label="Name" required>
+									<FieldRow left label="Name" required>
 										<input value={main.name} disabled={isView}
 											onChange={e => onMain("name", e.target.value)} className={cls.inp} />
 									</FieldRow>
 
-									<FieldRow label="Gender">
+									<FieldRow left label="Gender" hidden={!showPersonal}>
 										<SelectField opts={options.genders} value={main.gender}
 											onChange={v => onMain("gender", v)} disabled={isView} placeholder="Select" />
 									</FieldRow>
 
-									<FieldRow label="Nick Name" hidden={!showCompany}>
+									<FieldRow left label="Nick Name" hidden={!showCompany}>
 										<input value={main.nick_name} disabled={isView}
 											onChange={e => onMain("nick_name", e.target.value)} className={cls.inp} />
 									</FieldRow>
 
-									<FieldRow label="Occupation" hidden={!showPersonal}>
+									<FieldRow left label="Occupation" hidden={!showPersonal}>
 										<SelectField opts={options.occupations} value={main.bd_occupation}
 											onChange={v => onMain("bd_occupation", v)} disabled={isView} placeholder="Select" />
 									</FieldRow>
 
-									<FieldRow label="ID Card" hidden={!showPersonal}>
+									<FieldRow left label="ID Card" hidden={!showPersonal}>
 										<input value={main.idcard} disabled={isView}
 											onChange={e => onMain("idcard", e.target.value.replace(/\D/g, ""))}
 											className={cls.inp} maxLength={16} />
 									</FieldRow>
 
-									<FieldRow label="ID Valid Date" hidden={!showPersonal}>
+									<FieldRow left label="ID Valid Date" hidden={!showPersonal}>
 										<div className="flex items-center gap-4">
 											<label className="flex items-center gap-1.5 text-sm cursor-pointer">
 												<input type="radio" name="exp_date" value="0" disabled={isView}
@@ -726,53 +915,47 @@ const SalesEntryPage: React.FC = () => {
 											</label>
 										</div>
 										{showCertainDate && (
-											<input type="date" className={`${cls.inp} mt-2 w-48`}
-												value={main.certain_per ? main.certain_per.split("-").reverse().join("-") : ""}
-												disabled={isView}
-												onChange={e => {
-													const v = e.target.value;
-													if (v) {
-														const [y, m, d] = v.split("-");
-														onMain("certain_per", `${d}-${m}-${y}`);
-													}
-												}} />
+											<DateField className="mt-1" disabled={isView}
+												value={main.certain_per}
+												onChange={v => onMain("certain_per", v)} />
 										)}
 									</FieldRow>
 
-									<FieldRow label="Address">
+									<FieldRow left label="Address">
 										<textarea value={main.address} disabled={isView} rows={2}
 											onChange={e => onMain("address", e.target.value)} className={cls.ta} />
 									</FieldRow>
 
-									<FieldRow label="City / Post Code">
-										<div className="flex gap-2">
+									<FieldRow left label="City">
+										<div className="flex items-center gap-3">
 											<input value={main.city_sales} disabled={isView}
 												onChange={e => onMain("city_sales", e.target.value)}
-												className={cls.inp} placeholder="City" />
+												className={`${inpBare} flex-1 min-w-0`} />
+											<label className="text-sm text-[var(--app-text)] whitespace-nowrap">Post Code</label>
 											<input value={main.post} disabled={isView}
 												onChange={e => onMain("post", e.target.value.replace(/\D/g, ""))}
-												className={`${cls.inp} w-28`} maxLength={5} placeholder="Post Code" />
+												className={`${inpBare} w-28 flex-none`} maxLength={5} />
 										</div>
 									</FieldRow>
 
-									<FieldRow label="Phone">
+									<FieldRow left label="Phone">
 										<input value={main.phone} disabled={isView}
 											onChange={e => onMain("phone", e.target.value.replace(/\D/g, ""))}
 											className={cls.inp} />
 									</FieldRow>
 
-									<FieldRow label="Email Address" hidden={!showPersonal}>
+									<FieldRow left label="Email Address" hidden={!showPersonal}>
 										<input type="email" value={main.email_addr} disabled={isView}
 											onChange={e => onMain("email_addr", e.target.value)} className={cls.inp} />
 									</FieldRow>
 
-									<FieldRow label="Fax" hidden={!showCompany}>
+									<FieldRow left label="Fax" hidden={!showCompany}>
 										<input value={main.fax} disabled={isView}
 											onChange={e => onMain("fax", e.target.value.replace(/\D/g, ""))}
 											className={cls.inp} />
 									</FieldRow>
 
-									<FieldRow label="Refund Payment">
+									<FieldRow left label="Refund Payment">
 										<div className="flex items-center gap-4">
 											{[{ v: "1", l: "Paid" }, { v: "0", l: "Hold" }].map(({ v, l }) => (
 												<label key={v} className="flex items-center gap-1.5 text-sm cursor-pointer">
@@ -784,37 +967,37 @@ const SalesEntryPage: React.FC = () => {
 										</div>
 									</FieldRow>
 
-									<FieldRow label="Created By">
-										<input value={main.create_by} readOnly className={cls.inp} />
+									<FieldRow left label="Created By">
+										<input value={main.create_by} disabled className={cls.inp} />
 									</FieldRow>
-									<FieldRow label="Created Date">
-										<input value={main.create_date} readOnly className={`${cls.inp} w-48`} />
+									<FieldRow left label="Created Date">
+										<input value={main.create_date} disabled className={`${cls.inp} w-48`} />
 									</FieldRow>
 
-									{(main.update_by || main.lastupdate) && (
+									{main.update_by && main.lastupdate && (
 										<>
-											<FieldRow label="Updated By">
-												<input value={main.update_by} readOnly className={cls.inp} />
+											<FieldRow left label="Update By">
+												<input value={main.update_by} disabled className={cls.inp} />
 											</FieldRow>
-											<FieldRow label="Last Update">
-												<input value={main.lastupdate} readOnly className={`${cls.inp} w-48`} />
+											<FieldRow left label="Last Update">
+												<input value={main.lastupdate} disabled className={`${cls.inp} w-48`} />
 											</FieldRow>
 										</>
 									)}
 								</div>
 
-								{!isView && (
-									<div className="mt-6 flex gap-3">
+								<div className="mt-6 flex gap-3">
+									{!isView && (
 										<button onClick={handleSaveMain} disabled={saving.main}
 											className={`${cls.btn} bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60`}>
 											{saving.main ? "Saving…" : mode === "Add" ? "Save" : "Update"}
 										</button>
-										<button onClick={() => navigate(salesListUrl)}
-											className={`${cls.btn} border border-[var(--app-border)] text-[var(--app-text)] hover:bg-[var(--app-surface)]`}>
-											Cancel
-										</button>
-									</div>
-								)}
+									)}
+									<button onClick={() => navigate(salesListUrl)}
+										className={`${cls.btn} border border-[var(--app-border)] text-[var(--app-text)] hover:bg-[var(--app-surface)]`}>
+										Cancel
+									</button>
+								</div>
 								<Msg msg={msgs.main} />
 							</div>
 						)}
@@ -851,16 +1034,9 @@ const SalesEntryPage: React.FC = () => {
 											))}
 										</div>
 										{pic.exp_date === "1" && (
-											<input type="date" className={`${cls.inp} mt-2 w-48`}
-												value={pic.id_validdt ? pic.id_validdt.split("-").reverse().join("-") : ""}
-												disabled={isView}
-												onChange={e => {
-													const v = e.target.value;
-													if (v) {
-														const [y, m, d] = v.split("-");
-														setPic(f => ({ ...f, id_validdt: `${d}-${m}-${y}` }));
-													}
-												}} />
+											<DateField className="mt-1" disabled={isView}
+												value={pic.id_validdt}
+												onChange={v => setPic(f => ({ ...f, id_validdt: v }))} />
 										)}
 									</FieldRow>
 
@@ -954,6 +1130,11 @@ const SalesEntryPage: React.FC = () => {
 														className="w-4 h-4 rounded border-[var(--app-border)] text-blue-600" />
 													Set as Default
 												</label>
+												{bankForm.is_default && currentDefault && (
+													<p className="mt-1 text-xs text-amber-600">
+														Default will move from {currentDefault.acc_no} ({currentDefault.bank_name || currentDefault.bank}) to this account.
+													</p>
+												)}
 											</FieldRow>
 										</div>
 										<div className="mt-3 flex gap-2">
@@ -962,7 +1143,7 @@ const SalesEntryPage: React.FC = () => {
 												{saving.bank ? "Saving…" : bankEdit ? "Update" : "Save"}
 											</button>
 											{bankEdit && (
-												<button onClick={() => { setBankEdit(null); setBankForm(defBankForm); }}
+												<button onClick={resetBankForm}
 													className={`${cls.btn} border border-[var(--app-border)] text-[var(--app-text)] hover:bg-[var(--app-surface)]`}>
 													Cancel Edit
 												</button>
@@ -1021,12 +1202,6 @@ const SalesEntryPage: React.FC = () => {
 						{activeTab === "tax" && (
 							<div>
 								<h2 className="text-base font-semibold text-[var(--app-text)] mb-4 pb-2 border-b border-[var(--app-border)]">TAX</h2>
-								{tax.is_saved && !isView && (
-									<div className="mb-3 p-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg">
-										Tax has been saved. Fields are locked after first save (matches legacy behaviour).
-										Contact admin to modify.
-									</div>
-								)}
 								<div className="space-y-0">
 
 									<FieldRow label="NPWP Type" required>
@@ -1091,25 +1266,14 @@ const SalesEntryPage: React.FC = () => {
 
 									<FieldRow label="Tax Free (From – To)" hidden={!showPpnFields}>
 										<div className="flex items-center gap-2">
-											<input type="date" disabled={npwpFieldsLocked}
-												value={tax.taxfree ? tax.taxfree.split("-").reverse().join("-") : ""}
-												onChange={e => {
-													const v = e.target.value;
-													if (v) {
-														const [y, m, d] = v.split("-");
-														setTax(t => ({ ...t, taxfree: `${d}-${m}-${y}` }));
-													}
-												}} className={`${cls.inp} w-40`} />
-											<span className="text-[var(--app-text)]">to</span>
-											<input type="date" disabled={npwpFieldsLocked}
-												value={tax.taxfree2 ? tax.taxfree2.split("-").reverse().join("-") : ""}
-												onChange={e => {
-													const v = e.target.value;
-													if (v) {
-														const [y, m, d] = v.split("-");
-														setTax(t => ({ ...t, taxfree2: `${d}-${m}-${y}` }));
-													}
-												}} className={`${cls.inp} w-40`} />
+											<DateField className="flex-1" disabled={npwpFieldsLocked}
+												value={tax.taxfree}
+												onChange={v => setTax(t => ({ ...t, taxfree: v, taxfree2: "" }))} />
+											<span className="text-sm text-[var(--app-text)] shrink-0">to</span>
+											<DateField className="flex-1" disabled={npwpFieldsLocked || !tax.taxfree}
+												minDate={parseDateString(tax.taxfree) ?? undefined}
+												value={tax.taxfree2}
+												onChange={v => setTax(t => ({ ...t, taxfree2: v }))} />
 										</div>
 									</FieldRow>
 
@@ -1139,10 +1303,10 @@ const SalesEntryPage: React.FC = () => {
 									{(tax.update_by || tax.lastupdate) && (
 										<>
 											<FieldRow label="Update By">
-												<input value={tax.update_by} readOnly className={cls.inp} />
+												<input value={tax.update_by} disabled className={cls.inp} />
 											</FieldRow>
 											<FieldRow label="Last Update">
-												<input value={tax.lastupdate} readOnly className={`${cls.inp} w-40`} />
+												<input value={tax.lastupdate} disabled className={`${cls.inp} w-40`} />
 											</FieldRow>
 										</>
 									)}

@@ -31,19 +31,21 @@ interface PrintReport {
 	records: SalesRecord[];
 	printBy: string;
 	printDate: string;
-	branchName: string;
 }
 
-const PRINT_COLUMNS: { label: string; width: string }[] = [
-	{ label: 'No.', width: '5%' },
-	{ label: 'Sales No.', width: '10%' },
-	{ label: 'Name', width: '15%' },
+const FILL_FIELD_MESSAGE = 'Please Fill The Field';
+const NOT_FOUND_TEXT = 'Data Not Found..';
+
+const COLUMNS: { label: string; width: string }[] = [
+	{ label: 'No.', width: '4%' },
+	{ label: 'Sales No.', width: '8%' },
+	{ label: 'Name', width: '17%' },
 	{ label: 'Address', width: '25%' },
-	{ label: 'Acc No.', width: '10%' },
-	{ label: 'Bank', width: '10%' },
-	{ label: 'Bank Branch', width: '10%' },
-	{ label: 'NPWP', width: '10%' },
-	{ label: 'Status', width: '5%' },
+	{ label: 'Acc No.', width: '8%' },
+	{ label: 'Bank', width: '8%' },
+	{ label: 'Bank Branch', width: '13%' },
+	{ label: 'NPWP', width: '9%' },
+	{ label: 'Status', width: '8%' },
 ];
 
 function SalesPrintPreview({ report, onClose }: { report: PrintReport; onClose: () => void }) {
@@ -54,20 +56,18 @@ function SalesPrintPreview({ report, onClose }: { report: PrintReport; onClose: 
 				List of Sales
 			</div>
 			<div style={{ textAlign: 'center', marginBottom: 8 }}>
-				Branch : {report.branchName}
-				<br />
 				Print By - Date : {report.printBy} - {report.printDate}
 			</div>
 
 			<table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
 				<colgroup>
-					{PRINT_COLUMNS.map((c) => (
+					{COLUMNS.map((c) => (
 						<col key={c.label} style={{ width: c.width }} />
 					))}
 				</colgroup>
 				<thead>
 					<tr>
-						{PRINT_COLUMNS.map((c) => (
+						{COLUMNS.map((c) => (
 							<th key={c.label} style={PRINT_TH}>{c.label}</th>
 						))}
 					</tr>
@@ -75,8 +75,8 @@ function SalesPrintPreview({ report, onClose }: { report: PrintReport; onClose: 
 				<tbody>
 					{report.records.length === 0 ? (
 						<tr>
-							<td colSpan={PRINT_COLUMNS.length} style={{ ...center, color: '#EE0000', fontSize: 16 }}>
-								Data Not Found..
+							<td colSpan={COLUMNS.length} style={{ ...center, color: '#EE0000', fontSize: 16 }}>
+								{NOT_FOUND_TEXT}
 							</td>
 						</tr>
 					) : (
@@ -86,11 +86,11 @@ function SalesPrintPreview({ report, onClose }: { report: PrintReport; onClose: 
 								<td style={PRINT_TD}>{r.salesNo}</td>
 								<td style={PRINT_TD}>{r.name}</td>
 								<td style={PRINT_TD}>{r.address || '-'}</td>
-								<td style={PRINT_TD}>{r.accNo || '-'}</td>
-								<td style={PRINT_TD}>{r.bankName || '-'}</td>
-								<td style={PRINT_TD}>{r.bankBranch || '-'}</td>
-								<td style={PRINT_TD}>{r.npwpNo || '-'}</td>
-								<td style={center}>{r.status}</td>
+								<td style={PRINT_TD}>{r.accNo}</td>
+								<td style={PRINT_TD}>{r.bankName}</td>
+								<td style={PRINT_TD}>{r.bankBranch}</td>
+								<td style={PRINT_TD}>{r.npwpNo}</td>
+								<td style={PRINT_TD}>{r.status}</td>
 							</tr>
 						))
 					)}
@@ -170,7 +170,7 @@ const ListOfSalesPage: React.FC = () => {
 
 	const handlePreview = () => {
 		if (!selectedBranch.trim()) {
-			alertFillField('Please select a branch');
+			alertFillField(FILL_FIELD_MESSAGE);
 			return;
 		}
 		setPage(1);
@@ -192,7 +192,7 @@ const ListOfSalesPage: React.FC = () => {
 
 	const handlePrint = async () => {
 		if (!selectedBranch.trim()) {
-			alertFillField('Please select a branch');
+			alertFillField(FILL_FIELD_MESSAGE);
 			return;
 		}
 
@@ -206,15 +206,10 @@ const ListOfSalesPage: React.FC = () => {
 				return;
 			}
 
-			const branchName = selectedBranch === '000'
-				? 'Consolidate'
-				: branches.find(b => b.branchCd === selectedBranch)?.branchName ?? selectedBranch;
-
 			setPrintReport({
 				records: data.records || [],
 				printBy: data.printBy || '',
-				printDate: todayShort(),
-				branchName,
+				printDate: data.printDate || todayShort(),
 			});
 		} catch (err) {
 			console.error('Failed to load print data:', err);
@@ -228,7 +223,7 @@ const ListOfSalesPage: React.FC = () => {
 
 	const handleExportExcel = async () => {
 		if (!selectedBranch.trim()) {
-			alertFillField('Please select a branch');
+			alertFillField(FILL_FIELD_MESSAGE);
 			return;
 		}
 		setExporting(true);
@@ -243,7 +238,7 @@ const ListOfSalesPage: React.FC = () => {
 			const url = window.URL.createObjectURL(blob);
 			const link = document.createElement('a');
 			link.href = url;
-			link.download = filenameFromDisposition(res.headers['content-disposition'], 'List_of_Sales.xlsx');
+			link.download = filenameFromDisposition(res.headers['content-disposition'], 'ListofSales.xlsx');
 			document.body.appendChild(link);
 			link.click();
 			document.body.removeChild(link);
@@ -257,7 +252,6 @@ const ListOfSalesPage: React.FC = () => {
 	};
 
 	const totalPages = Math.ceil(total / limit);
-	const noBranchSelected = !selectedBranch.trim();
 
 	return (
 		<div className="min-h-screen bg-gradient-to-br from-[var(--app-surface)] to-[var(--app-surface-alt)] p-4 md:p-6">
@@ -310,8 +304,7 @@ const ListOfSalesPage: React.FC = () => {
 						<div className="flex flex-wrap items-center gap-2.5">
 							<button
 								onClick={handlePreview}
-								disabled={noBranchSelected || loading}
-								title={noBranchSelected ? "Select a branch first" : undefined}
+								disabled={loading}
 								className="inline-flex items-center gap-2 h-11 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-700 px-5 text-sm font-medium text-white shadow-md transition-all hover:from-blue-700 hover:to-indigo-800 hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none disabled:hover:from-blue-600 disabled:hover:to-indigo-700"
 							>
 								{loading ? <Spinner /> : (
@@ -325,8 +318,7 @@ const ListOfSalesPage: React.FC = () => {
 
 							<button
 								onClick={handlePrint}
-								disabled={noBranchSelected || printing}
-								title={noBranchSelected ? "Select a branch first" : undefined}
+								disabled={printing}
 								className="inline-flex items-center gap-2 h-11 rounded-lg border border-[var(--app-border)] bg-[var(--app-card)] px-4 text-sm font-medium text-[var(--app-text)] shadow-sm transition-colors hover:bg-[var(--app-surface)] focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[var(--app-card)]"
 							>
 								{printing ? <Spinner /> : (
@@ -339,8 +331,7 @@ const ListOfSalesPage: React.FC = () => {
 
 							<button
 								onClick={handleExportExcel}
-								disabled={noBranchSelected || exporting}
-								title={noBranchSelected ? "Select a branch first" : undefined}
+								disabled={exporting}
 								className="inline-flex items-center gap-2 h-11 rounded-lg border border-emerald-300 bg-emerald-50 px-4 text-sm font-medium text-emerald-700 shadow-sm transition-colors hover:bg-emerald-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-emerald-50"
 							>
 								{exporting ? <Spinner /> : (
@@ -363,24 +354,21 @@ const ListOfSalesPage: React.FC = () => {
 						<table className="w-full">
 							<thead className="bg-gradient-to-r from-[var(--app-surface)] to-[var(--app-surface-alt)]">
 								<tr>
-									<th className="py-3 px-4 text-left text-xs font-medium text-[var(--app-text)] uppercase tracking-wider w-12">No.</th>
-									<th className="py-3 px-4 text-left text-xs font-medium text-[var(--app-text)] uppercase tracking-wider">Sales No.</th>
-									<th className="py-3 px-4 text-left text-xs font-medium text-[var(--app-text)] uppercase tracking-wider">Name</th>
-									<th className="py-3 px-4 text-left text-xs font-medium text-[var(--app-text)] uppercase tracking-wider">Address</th>
-									<th className="py-3 px-4 text-left text-xs font-medium text-[var(--app-text)] uppercase tracking-wider">Acc No.</th>
-									<th className="py-3 px-4 text-left text-xs font-medium text-[var(--app-text)] uppercase tracking-wider">Bank</th>
-									<th className="py-3 px-4 text-left text-xs font-medium text-[var(--app-text)] uppercase tracking-wider">Bank Branch</th>
-									<th className="py-3 px-4 text-left text-xs font-medium text-[var(--app-text)] uppercase tracking-wider">NPWP</th>
-									<th className="py-3 px-4 text-left text-xs font-medium text-[var(--app-text)] uppercase tracking-wider">Status</th>
+									{COLUMNS.map((c) => (
+										<th key={c.label} style={{ width: c.width }}
+											className="py-3 px-4 text-left text-xs font-medium text-[var(--app-text)] uppercase tracking-wider">
+											{c.label}
+										</th>
+									))}
 								</tr>
 							</thead>
 							<tbody className="divide-y divide-[var(--app-border)]">
 								{records.length === 0 && !loading ? (
 									<tr>
-										<td colSpan={9} className="py-10 px-4 text-center text-[var(--app-text)]">
-											<div className="flex flex-col items-center justify-center">
-												<p className="text-lg"></p>
-											</div>
+										<td colSpan={COLUMNS.length} className="py-10 px-4 text-center">
+											{activeBranch && !error && (
+												<p className="text-lg font-medium text-[#EE0000]">{NOT_FOUND_TEXT}</p>
+											)}
 										</td>
 									</tr>
 								) : (
@@ -394,10 +382,10 @@ const ListOfSalesPage: React.FC = () => {
 												<td className="py-3 px-4 whitespace-nowrap text-sm font-medium text-[var(--app-text)]">{record.salesNo}</td>
 												<td className="py-3 px-4 whitespace-nowrap text-sm text-[var(--app-text)]">{record.name}</td>
 												<td className="py-3 px-4 text-sm text-[var(--app-text)] max-w-xs break-words">{record.address || '-'}</td>
-												<td className="py-3 px-4 whitespace-nowrap text-sm text-[var(--app-text)] font-mono">{record.accNo || '-'}</td>
-												<td className="py-3 px-4 whitespace-nowrap text-sm text-[var(--app-text)]">{record.bankName || '-'}</td>
-												<td className="py-3 px-4 whitespace-nowrap text-sm text-[var(--app-text)]">{record.bankBranch || '-'}</td>
-												<td className="py-3 px-4 whitespace-nowrap text-sm text-[var(--app-text)] font-mono">{record.npwpNo || '-'}</td>
+												<td className="py-3 px-4 whitespace-nowrap text-sm text-[var(--app-text)] font-mono">{record.accNo}</td>
+												<td className="py-3 px-4 whitespace-nowrap text-sm text-[var(--app-text)]">{record.bankName}</td>
+												<td className="py-3 px-4 whitespace-nowrap text-sm text-[var(--app-text)]">{record.bankBranch}</td>
+												<td className="py-3 px-4 whitespace-nowrap text-sm text-[var(--app-text)] font-mono">{record.npwpNo}</td>
 												<td className="py-3 px-4 whitespace-nowrap text-sm">
 													<span className={`px-2 py-1 rounded-full text-xs font-medium ${record.status === 'Active'
 														? 'bg-green-100 text-green-800'
@@ -409,7 +397,7 @@ const ListOfSalesPage: React.FC = () => {
 										))}
 										{loading && (
 											<tr>
-												<td colSpan={9} className="py-4 px-4 text-center">
+												<td colSpan={COLUMNS.length} className="py-4 px-4 text-center">
 													<div className="flex justify-center text-blue-600">
 														<Spinner />
 													</div>
